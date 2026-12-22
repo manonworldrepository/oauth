@@ -1,0 +1,39 @@
+{
+  "realm": "iam-test",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "iam-test-client",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "iam-user" },
+      { "name": "iam-admin" }
+    ]
+  },
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "credentials": [
+        { "type": "password", "value": "alice-password", "temporary": false }
+      ],
+      "realmRoles": [ "iam-user" ]
+    },
+    {
+      "username": "admin-user",
+      "enabled": true,
+      "credentials": [
+        { "type": "password", "value": "admin-password", "temporary": false }
+      ],
+      "realmRoles": [ "iam-user", "iam-admin" ]
+    }
+  ]
+}

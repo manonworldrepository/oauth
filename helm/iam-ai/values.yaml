@@ -1,0 +1,81 @@
+nameOverride: ""
+fullnameOverride: ""
+
+app:
+  replicaCount: 1
+  image:
+    repository: oauth
+    tag: 0.0.1-SNAPSHOT
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  redisHost: ""
+  redisPort: 6379
+  risk:
+    stepUpThreshold: "0.75"
+  velocity:
+    secretName: ""
+    secretKey: IAM_VELOCITY_HMAC_SECRET
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+
+keycloak:
+  enabled: true
+  image:
+    repository: quay.io/keycloak/keycloak
+    tag: 26.4.1
+    pullPolicy: IfNotPresent
+  service:
+    port: 8080
+  adminSecretName: iam-keycloak-admin
+  adminUsernameKey: username
+  adminPasswordKey: password
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7.4.2-alpine
+    pullPolicy: IfNotPresent
+  service:
+    port: 6379
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+ollama:
+  enabled: true
+  image:
+    repository: ollama/ollama
+    tag: 0.40.22
+    pullPolicy: IfNotPresent
+  service:
+    port: 11434
+  persistence:
+    enabled: true
+    size: 10Gi
+    accessMode: ReadWriteOnce
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
