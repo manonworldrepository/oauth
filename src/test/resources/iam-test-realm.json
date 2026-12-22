@@ -21,6 +21,9 @@
   "users": [
     {
       "username": "alice",
+      "firstName": "Alice",
+      "lastName": "Tester",
+      "email": "alice@example.test",
       "enabled": true,
       "credentials": [
         { "type": "password", "value": "alice-password", "temporary": false }
@@ -29,6 +32,9 @@
     },
     {
       "username": "admin-user",
+      "firstName": "Admin",
+      "lastName": "Tester",
+      "email": "admin@example.test",
       "enabled": true,
       "credentials": [
         { "type": "password", "value": "admin-password", "temporary": false }
