@@ -1,6 +1,7 @@
 package com.adapter.ai.oauth.iam.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.adapter.ai.oauth.iam.risk.IamRiskMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -19,6 +20,12 @@ class StepUpAccessDeniedHandlerTest {
     private final StepUpAccessDeniedHandler handler = new StepUpAccessDeniedHandler(
             metrics,
             new StepUpAuthenticationPolicy("gold", Duration.ofMinutes(5), Clock.systemUTC()));
+
+    @Test
+    void registersStepUpCounterBeforeTheFirstChallenge() {
+        assertNotNull(meterRegistry.find("iam_step_up_challenges").counter());
+        assertEquals(0.0, meterRegistry.find("iam_step_up_challenges").counter().count());
+    }
 
     @Test
     void returnsRfc9470ChallengeForARequestMarkedForStepUp() throws Exception {

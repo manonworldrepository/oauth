@@ -6,6 +6,7 @@ Notable changes to this project are documented here.
 
 ### Changed
 - CI runs the Keycloak step-up verifier inside the Compose network using service DNS names, avoiding host-side cookie handling; the verifier also reports safe authentication phases and cookie metadata on failure.
+- Pre-registers the step-up challenge counter so Prometheus can observe a zero baseline before the first challenge and calculate dashboard increases correctly.
 
 ## [2.1.1] - 2026-12-23
 

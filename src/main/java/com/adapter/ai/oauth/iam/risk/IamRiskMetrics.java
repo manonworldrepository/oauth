@@ -1,5 +1,6 @@
 package com.adapter.ai.oauth.iam.risk;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
 
@@ -7,9 +8,11 @@ import org.springframework.stereotype.Component;
 public class IamRiskMetrics {
 
     private final MeterRegistry registry;
+    private final Counter stepUpChallenges;
 
     public IamRiskMetrics(MeterRegistry registry) {
         this.registry = registry;
+        this.stepUpChallenges = registry.counter("iam_step_up_challenges");
     }
 
     public void recordTelemetryEvent(RiskTelemetryEvent.Type type, String outcome) {
@@ -47,6 +50,6 @@ public class IamRiskMetrics {
     }
 
     public void recordStepUpChallenge() {
-        registry.counter("iam_step_up_challenges").increment();
+        stepUpChallenges.increment();
     }
 }
