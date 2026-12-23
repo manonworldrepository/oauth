@@ -2,6 +2,11 @@
 
 Notable changes to this project are documented here.
 
+## [2.1.1] - 2026-12-23
+
+### Fixed
+- Docker builds now copy a stable `app.jar` artifact instead of relying on a `SNAPSHOT` filename, so versioned release images start correctly.
+
 ## [2.1.0] - 2026-12-23
 
 ### Added

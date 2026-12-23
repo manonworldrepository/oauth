@@ -5,8 +5,12 @@ plugins {
 }
 
 group = "com.adapter.ai"
-version = "2.1.0"
+version = "2.1.1"
 description = "oauth"
+
+tasks.bootJar {
+    archiveFileName.set("app.jar")
+}
 
 java {
     toolchain {
