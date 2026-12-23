@@ -476,8 +476,11 @@ def run():
         if status != 401 or not challenge or "insufficient_user_authentication" not in challenge:
             raise VerificationError("The basic-ACR request did not receive a step-up challenge")
 
+        gold_opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        )
         gold_token, gold_claims, enrolled_secret = authorization_code(
-            opener,
+            gold_opener,
             args.keycloak_url,
             args.username,
             password,

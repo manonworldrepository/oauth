@@ -2,6 +2,11 @@
 
 Notable changes to this project are documented here.
 
+## [2.1.2] - 2026-12-23
+
+### Fixed
+- The Keycloak end-to-end step-up verifier now uses a fresh cookie jar for the gold-ACR authorization flow, avoiding stale restart-login cookies between independent OIDC transactions.
+
 ## [2.1.1] - 2026-12-23
 
 ### Fixed
