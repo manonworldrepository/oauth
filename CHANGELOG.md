@@ -2,11 +2,20 @@
 
 Notable changes to this project are documented here.
 
-## [2.1.2] - 2026-12-23
+## [2.1.3] - 2026-12-23
+
+### Fixed
+- CI runs the Keycloak step-up verifier inside the Compose network with service DNS names and isolated authentication sessions, avoiding host-side cookie and restart-login failures.
+- Registers the step-up challenge counter at startup so Prometheus and Grafana can observe its zero baseline and the first challenge increase.
+- Adds safe authentication-phase and cookie-scope diagnostics to help investigate future Keycloak step-up failures without logging cookie values.
 
 ### Changed
-- CI runs the Keycloak step-up verifier inside the Compose network using service DNS names, avoiding host-side cookie handling; the verifier also reports safe authentication phases and cookie metadata on failure.
-- Pre-registers the step-up challenge counter so Prometheus can observe a zero baseline before the first challenge and calculate dashboard increases correctly.
+- Removes the unused Ollama-specific advisor placeholder; the provider-neutral `RiskAdvisor` integration remains the active extension point.
+
+## [2.1.2] - 2026-12-23
+
+### Fixed
+- The Keycloak end-to-end step-up verifier now uses a fresh cookie jar for the gold-ACR authorization flow, avoiding stale restart-login cookies between independent OIDC transactions.
 
 ## [2.1.1] - 2026-12-23
 

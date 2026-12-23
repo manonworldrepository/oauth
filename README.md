@@ -56,7 +56,7 @@ Repository-declared versions and the local tool versions installed for this setu
 | Prometheus image | 3.6.0 |
 | Grafana image | 12.2.0 |
 | Java container base | Eclipse Temurin 25 JDK/JRE |
-| Application / Helm chart | `2.1.2` / `2.1.2` |
+| Application / Helm chart | `2.1.3` / `2.1.3` |
 | GitHub Actions checkout | 7.0.1 |
 | GitHub Actions setup-java | 6.3.0 |
 | Gradle GitHub Actions | 6.5.0 |
@@ -77,7 +77,8 @@ The PowerShell clients were installed with `scoop install kubectl helm minikube`
 | `v2.0.0` | A configuration-selected, OpenAI-compatible provider returns constrained, structured advisory text. The application validates it; it cannot choose or override the remediation plan. | Deterministic Java policy and threat strategies apply selected deny and step-up controls to this application's protected APIs using authenticated identity and Redis-backed telemetry. The model does not execute these controls. |
 | `v2.1.0` | Keeps the v2.0 advisory-only model boundary; AI still cannot authorize requests or mutate IAM resources. | Adds an end-to-end Keycloak TOTP step-up flow using LoA/ACR, fresh `auth_time` validation, and an RFC 9470-style challenge, with CI verification. |
 | `v2.1.1` | Keeps AI advisory-only; authorization and step-up remain deterministic. | Fixes container packaging to use a stable executable JAR filename, allowing the release-version Docker image to start in CI and Compose. |
-| `v2.1.2` | Keeps AI advisory-only; authorization and step-up remain deterministic. | Runs the CI Keycloak step-up verifier inside the Compose network and pre-registers the challenge metric so Grafana can show its first increase. |
+| `v2.1.2` | Keeps AI advisory-only; authorization and step-up remain deterministic. | Isolates cookie state between the basic- and gold-ACR authorization flows in the Keycloak step-up verifier. |
+| `v2.1.3` | Keeps AI advisory-only; authorization and step-up remain deterministic. | Runs Keycloak step-up verification inside the Compose network, improves safe failure diagnostics, and registers the challenge metric at startup for Grafana. |
 
 In short, v2 automates selected application-level security controls, **not IAM administration by AI**. No version lets a model mutate roles, policies, groups, sessions, or credentials. Automatic Keycloak login throttling, session revocation, OAuth credential rotation, MFA-push cancellation, and external alerting are still outside this sample and require dedicated integrations.
 

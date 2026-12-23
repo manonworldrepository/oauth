@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.adapter.ai"
-version = "2.1.2"
+version = "2.1.3"
 description = "oauth"
 
 tasks.bootJar {
