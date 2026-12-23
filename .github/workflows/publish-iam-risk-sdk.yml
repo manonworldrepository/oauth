@@ -44,10 +44,10 @@ jobs:
           echo "SDK_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Test SDK modules
-        run: ./gradlew --no-daemon -p iam-risk-sdk test
+        run: bash ./gradlew --no-daemon -p iam-risk-sdk test
 
       - name: Publish SDK modules to GitHub Packages
-        run: ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publish
+        run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publish
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
