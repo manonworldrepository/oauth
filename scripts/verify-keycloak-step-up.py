@@ -433,6 +433,7 @@ def run():
             "Keycloak realm",
         )
         wait_for_service(args.app_url.rstrip("/") + "/actuator/health", "Application")
+        print("Starting basic-ACR authentication.")
         basic_token, basic_claims, secret = authorization_code(
             opener, args.keycloak_url, args.username, password, "basic", max_age=300
         )
@@ -476,11 +477,9 @@ def run():
         if status != 401 or not challenge or "insufficient_user_authentication" not in challenge:
             raise VerificationError("The basic-ACR request did not receive a step-up challenge")
 
-        gold_opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-        )
+        print("Starting gold-ACR step-up authentication.")
         gold_token, gold_claims, enrolled_secret = authorization_code(
-            gold_opener,
+            opener,
             args.keycloak_url,
             args.username,
             password,

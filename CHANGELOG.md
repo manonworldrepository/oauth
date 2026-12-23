@@ -4,8 +4,9 @@ Notable changes to this project are documented here.
 
 ## [2.1.2] - 2026-12-23
 
-### Fixed
-- The Keycloak end-to-end step-up verifier now uses a fresh cookie jar for the gold-ACR authorization flow, avoiding stale restart-login cookies between independent OIDC transactions.
+### Changed
+- The Keycloak step-up verifier reports whether it is starting basic-ACR authentication or gold-ACR step-up, improving safe diagnostics without printing credentials or tokens.
+- Renamed the advisor test file to `OpenAiCompatibleRiskAdvisorTest.java` to match its class after the provider abstraction refactor.
 
 ## [2.1.1] - 2026-12-23
 
