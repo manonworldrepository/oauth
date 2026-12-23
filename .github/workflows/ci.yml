@@ -25,8 +25,8 @@ jobs:
       KEYCLOAK_ADMIN_PASSWORD: ci-only-keycloak-password
       GRAFANA_ADMIN_USERNAME: admin
       GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password
-      IAM_AI_OLLAMA_CONNECT_TIMEOUT: 5s
-      IAM_AI_OLLAMA_READ_TIMEOUT: 60s
+      IAM_AI_CONNECT_TIMEOUT: 5s
+      IAM_AI_READ_TIMEOUT: 60s
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -47,7 +47,7 @@ jobs:
         run: bash ./gradlew --no-daemon test
 
       - name: Start live IAM observability stack
-        run: docker compose --profile live up --build --detach
+        run: docker compose --profile live --profile ollama up --build --detach
 
       - name: Wait for services and prepare Ollama model
         shell: bash
@@ -65,17 +65,17 @@ jobs:
             sleep 2
           done
           if [ "$ready" != true ]; then
-            docker compose --profile live ps
-            docker compose --profile live logs --tail 100
+            docker compose --profile live --profile ollama ps
+            docker compose --profile live --profile ollama logs --tail 100
             exit 1
           fi
-          docker compose --profile live exec -T ollama ollama pull qwen2.5:0.5b
-          docker compose --profile live exec -T ollama ollama run qwen2.5:0.5b "Return exactly READY."
+          docker compose --profile live --profile ollama exec -T ollama ollama pull qwen2.5:0.5b
+          docker compose --profile live --profile ollama exec -T ollama ollama run qwen2.5:0.5b "Return exactly READY."
 
       - name: Simulate all IAM risk scenarios
         shell: bash
         run: |
-          app_container=$(docker compose --profile live ps -q app)
+          app_container=$(docker compose --profile live --profile ollama ps -q app)
           source_id=$(docker inspect --format='{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$app_container")
           if [ -z "$source_id" ]; then
             echo "Could not determine the Compose gateway for credential-stuffing telemetry"
@@ -92,4 +92,4 @@ jobs:
 
       - name: Stop live IAM observability stack
         if: always()
-        run: docker compose --profile live down --volumes --remove-orphans
+        run: docker compose --profile live --profile ollama down --volumes --remove-orphans

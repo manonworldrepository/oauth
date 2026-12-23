@@ -36,6 +36,23 @@ spec:
               value: "{{ if .Values.redis.enabled }}{{ .Values.redis.service.port }}{{ else }}{{ .Values.app.redisPort }}{{ end }}"
             - name: IAM_RISK_STEP_UP_THRESHOLD
               value: {{ .Values.app.risk.stepUpThreshold | quote }}
+            - name: IAM_AI_BASE_URL
+              value: {{ if .Values.app.ai.baseUrl }}{{ .Values.app.ai.baseUrl | quote }}{{ else if .Values.ollama.enabled }}{{ printf "http://%s-ollama:%v" (include "iam-ai.fullname" .) .Values.ollama.service.port | quote }}{{ else }}{{ required "app.ai.baseUrl must be set when ollama.enabled is false" .Values.app.ai.baseUrl | quote }}{{ end }}
+            - name: IAM_AI_CHAT_COMPLETIONS_PATH
+              value: {{ .Values.app.ai.chatCompletionsPath | quote }}
+            - name: IAM_AI_MODEL
+              value: {{ .Values.app.ai.model | quote }}
+            - name: IAM_AI_CONNECT_TIMEOUT
+              value: {{ .Values.app.ai.connectTimeout | quote }}
+            - name: IAM_AI_READ_TIMEOUT
+              value: {{ .Values.app.ai.readTimeout | quote }}
+            {{- if .Values.app.ai.apiKeySecretName }}
+            - name: IAM_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.app.ai.apiKeySecretName | quote }}
+                  key: {{ .Values.app.ai.apiKeySecretKey | quote }}
+            {{- end }}
             {{- if .Values.app.velocity.secretName }}
             - name: IAM_VELOCITY_HMAC_SECRET
               valueFrom:

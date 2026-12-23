@@ -1,5 +1,8 @@
-package com.adapter.ai.oauth.iam.risk;
+package com.adapter.ai.oauth.iam.risk.controller;
 
+import com.adapter.ai.oauth.iam.risk.IamRiskDecisionAgent;
+import com.adapter.ai.oauth.iam.risk.RiskDecision;
+import com.adapter.ai.oauth.iam.risk.RiskSignals;
 import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;

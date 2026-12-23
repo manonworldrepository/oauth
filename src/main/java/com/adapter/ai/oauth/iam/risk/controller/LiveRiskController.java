@@ -1,7 +1,18 @@
-package com.adapter.ai.oauth.iam.risk;
+package com.adapter.ai.oauth.iam.risk.controller;
 
+import com.adapter.ai.oauth.iam.risk.IamRiskDecisionAgent;
+import com.adapter.ai.oauth.iam.risk.IamRiskMetrics;
+import com.adapter.ai.oauth.iam.risk.RiskAdvisor;
+import com.adapter.ai.oauth.iam.risk.RiskAdvisory;
+import com.adapter.ai.oauth.iam.risk.RiskDecision;
+import com.adapter.ai.oauth.iam.risk.RiskSignals;
+import com.adapter.ai.oauth.iam.risk.RiskSignalsProvider;
+import com.adapter.ai.oauth.iam.risk.RiskTelemetryEvent;
+import com.adapter.ai.oauth.iam.risk.RiskTelemetryEventService;
+import com.adapter.ai.oauth.iam.risk.remediation.RiskRemediationPlanner;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,19 +29,22 @@ public class LiveRiskController {
     private final RiskTelemetryEventService eventService;
     private final RiskSignalsProvider signalsProvider;
     private final IamRiskDecisionAgent decisionAgent;
-    private final OllamaRiskAdvisor ollamaRiskAdvisor;
+    private final RiskAdvisor riskAdvisor;
+    private final RiskRemediationPlanner remediationPlanner;
     private final IamRiskMetrics metrics;
 
     public LiveRiskController(
             RiskTelemetryEventService eventService,
             RiskSignalsProvider signalsProvider,
             IamRiskDecisionAgent decisionAgent,
-            OllamaRiskAdvisor ollamaRiskAdvisor,
+            RiskAdvisor riskAdvisor,
+            RiskRemediationPlanner remediationPlanner,
             IamRiskMetrics metrics) {
         this.eventService = eventService;
         this.signalsProvider = signalsProvider;
         this.decisionAgent = decisionAgent;
-        this.ollamaRiskAdvisor = ollamaRiskAdvisor;
+        this.riskAdvisor = riskAdvisor;
+        this.remediationPlanner = remediationPlanner;
         this.metrics = metrics;
     }
 
@@ -52,24 +66,31 @@ public class LiveRiskController {
         RiskSignals signals = signalsProvider.getSignals(authentication, request);
         RiskDecision decision = decisionAgent.evaluate(signals);
         metrics.recordRiskDecision(decision);
-        OllamaRiskAdvisor.OllamaAdvisory advisory;
+        List<RiskRemediationPlanner.Remediation> remediations = remediationPlanner.plan(decision);
+        RiskAdvisory advisory = null;
+        String aiStatus;
         try {
-            advisory = ollamaRiskAdvisor.advise(signals, decision);
+            advisory = riskAdvisor.advise(signals, decision);
             metrics.recordAiAdvisory("success");
+            aiStatus = "available";
         } catch (RuntimeException exception) {
             metrics.recordAiAdvisory("error");
-            throw exception;
+            aiStatus = "unavailable";
         }
         return new RiskAdvisoryResponse(
                 signals,
                 decision,
+                remediations,
                 advisory,
-                "Ollama output is an advisory only; application policy remains deterministic.");
+                aiStatus,
+                "Deterministic application policy enforces remediation; AI output is advisory and cannot select or execute actions.");
     }
 
     public record RiskAdvisoryResponse(
             RiskSignals signals,
             RiskDecision deterministicDecision,
-            OllamaRiskAdvisor.OllamaAdvisory aiAdvisory,
+            List<RiskRemediationPlanner.Remediation> deterministicRemediations,
+            RiskAdvisory aiAdvisory,
+            String aiStatus,
             String safetyNote) {}
 }

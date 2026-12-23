@@ -9,6 +9,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.adapter.ai.oauth.iam.risk.remediation.RiskRemediationStrategy;
+import com.adapter.ai.oauth.iam.risk.remediation.credentialstuffing.CredentialStuffingRemediationStrategy;
+import com.adapter.ai.oauth.iam.risk.remediation.mfafatigue.MfaFatigueRemediationStrategy;
+import com.adapter.ai.oauth.iam.risk.remediation.nhi.NhiRunawayRemediationStrategy;
+import com.adapter.ai.oauth.iam.risk.remediation.privilegeescalation.PrivilegeEscalationRemediationStrategy;
+import com.adapter.ai.oauth.iam.risk.remediation.sessionhijacking.SessionHijackingRemediationStrategy;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -21,7 +27,7 @@ class RiskAwareAuthorizationManagerTest {
 
     private final RiskScoringClient riskScoringClient = mock(RiskScoringClient.class);
     private final RiskAwareAuthorizationManager authorizationManager =
-            new RiskAwareAuthorizationManager(riskScoringClient, 0.75);
+            new RiskAwareAuthorizationManager(riskScoringClient, remediationStrategies(), 0.75);
 
     @Test
     void deniesUnauthenticatedRequestWithoutCallingRiskScorer() {
@@ -61,6 +67,55 @@ class RiskAwareAuthorizationManagerTest {
 
         assertTrue(authorize(authentication, "/profile").isGranted());
         assertFalse(authorize(authentication, "/admin/users").isGranted());
+        assertFalse(authorize(authentication, "/api/profile").isGranted());
+    }
+
+    @Test
+    void credentialStuffingAndRunawayWorkloadsAreBlockedEvenWithMfa() {
+        Authentication authentication = authenticated("AMR_MFA");
+        when(riskScoringClient.score(same(authentication), any()))
+                .thenReturn(assessment(0.92, true, RiskDecision.Threat.CREDENTIAL_STUFFING));
+        assertFalse(authorize(authentication, "/api/profile").isGranted());
+
+        when(riskScoringClient.score(same(authentication), any()))
+                .thenReturn(assessment(0.97, true, RiskDecision.Threat.NHI_RUNAWAY));
+        assertFalse(authorize(authentication, "/api/client/data").isGranted());
+    }
+
+    @Test
+    void sessionHijackingRequiresMfa() {
+        Authentication withoutMfa = authenticated();
+        when(riskScoringClient.score(same(withoutMfa), any()))
+                .thenReturn(assessment(0.96, true, RiskDecision.Threat.SESSION_HIJACKING));
+        assertFalse(authorize(withoutMfa, "/api/profile").isGranted());
+
+        Authentication withMfa = authenticated("AMR_MFA");
+        when(riskScoringClient.score(same(withMfa), any()))
+                .thenReturn(assessment(0.96, true, RiskDecision.Threat.SESSION_HIJACKING));
+        assertTrue(authorize(withMfa, "/api/profile").isGranted());
+    }
+
+    @Test
+    void privilegeEscalationHoldsPrivilegedRequestsEvenAfterMfa() {
+        Authentication withMfa = authenticated("AMR_MFA");
+        when(riskScoringClient.score(same(withMfa), any()))
+                .thenReturn(assessment(0.95, true, RiskDecision.Threat.PRIVILEGE_ESCALATION));
+
+        assertFalse(authorize(withMfa, "/api/roles/grant").isGranted());
+        assertTrue(authorize(withMfa, "/api/profile").isGranted());
+    }
+
+    @Test
+    void mfaFatigueRequiresAnAlternateFactorRatherThanPushMfa() {
+        Authentication pushMfa = authenticated("AMR_MFA");
+        when(riskScoringClient.score(same(pushMfa), any()))
+                .thenReturn(assessment(0.95, true, RiskDecision.Threat.MFA_FATIGUE));
+        assertFalse(authorize(pushMfa, "/api/profile").isGranted());
+
+        Authentication alternateFactor = authenticated("AMR_ALTERNATE_FACTOR");
+        when(riskScoringClient.score(same(alternateFactor), any()))
+                .thenReturn(assessment(0.95, true, RiskDecision.Threat.MFA_FATIGUE));
+        assertTrue(authorize(alternateFactor, "/api/profile").isGranted());
     }
 
     @Test
@@ -86,5 +141,18 @@ class RiskAwareAuthorizationManagerTest {
 
     private static RiskAssessment assessment(double score, boolean stepUpRequired) {
         return new RiskAssessment(score, stepUpRequired, "test-signal", "model-1", "features-1");
+    }
+
+    private static RiskAssessment assessment(double score, boolean stepUpRequired, RiskDecision.Threat threat) {
+        return new RiskAssessment(score, stepUpRequired, "test-signal", "model-1", "features-1", java.util.List.of(threat));
+    }
+
+    private static java.util.List<RiskRemediationStrategy> remediationStrategies() {
+        return java.util.List.of(
+                new CredentialStuffingRemediationStrategy(),
+                new SessionHijackingRemediationStrategy(),
+                new NhiRunawayRemediationStrategy(),
+                new PrivilegeEscalationRemediationStrategy(),
+                new MfaFatigueRemediationStrategy());
     }
 }

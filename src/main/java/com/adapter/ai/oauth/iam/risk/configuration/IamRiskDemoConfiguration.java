@@ -1,5 +1,8 @@
-package com.adapter.ai.oauth.iam.risk;
+package com.adapter.ai.oauth.iam.risk.configuration;
 
+import com.adapter.ai.oauth.iam.risk.IamRiskDecisionAgent;
+import com.adapter.ai.oauth.iam.risk.RiskSignals;
+import com.adapter.ai.oauth.iam.risk.RiskSignalsProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;

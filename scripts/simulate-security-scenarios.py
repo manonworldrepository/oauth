@@ -251,6 +251,12 @@ def run():
         },
         token=alice_token,
     )
+    risk_enforcement_status = expect_status(
+        app_url + "/api/protected/check",
+        "GET",
+        403,
+        token=alice_token,
+    )
 
     result = {
         "submittedTelemetryEvents": submitted,
@@ -269,6 +275,7 @@ def run():
         "httpChecks": {
             "unauthenticatedRequest": unauthenticated_status,
             "insufficientRoleRequest": forbidden_status,
+            "riskEnforcementRequest": risk_enforcement_status,
         },
     }
     print(json.dumps(result, indent=2))
@@ -284,6 +291,8 @@ def run():
         )
     if decision.get("stepUpRequired") is not True:
         raise SimulationError("The combined risk advisory did not require step-up")
+    if risk_enforcement_status != 403:
+        raise SimulationError("The risk-gated sample resource was not denied")
 
 
 if __name__ == "__main__":

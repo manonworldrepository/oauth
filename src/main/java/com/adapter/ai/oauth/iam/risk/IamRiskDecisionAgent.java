@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnBean(RiskSignalsProvider.class)
 public class IamRiskDecisionAgent implements RiskScoringClient {
 
-    private static final String AGENT_VERSION = "iam-advisory-v1";
+    private static final String AGENT_VERSION = "iam-risk-agent-v2";
     private static final String FEATURE_SCHEMA_VERSION = "iam-risk-signals-v1";
     private static final double STEP_UP_THRESHOLD = 0.75;
 
@@ -104,6 +104,7 @@ public class IamRiskDecisionAgent implements RiskScoringClient {
                 decision.stepUpRequired(),
                 reasonCode,
                 decision.agentVersion(),
-                decision.featureSchemaVersion());
+                decision.featureSchemaVersion(),
+                decision.findings().stream().map(Finding::threat).distinct().toList());
     }
 }

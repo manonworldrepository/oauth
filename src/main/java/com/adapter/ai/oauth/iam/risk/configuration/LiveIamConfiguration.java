@@ -1,5 +1,7 @@
-package com.adapter.ai.oauth.iam.risk;
+package com.adapter.ai.oauth.iam.risk.configuration;
 
+import com.adapter.ai.oauth.iam.risk.IamRiskMetrics;
+import com.adapter.ai.oauth.iam.risk.RiskAwareAuthorizationManager;
 import com.adapter.ai.oauth.iam.security.KeycloakJwtAuthenticationConverter;
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -9,12 +11,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 @Configuration
@@ -27,18 +31,26 @@ public class LiveIamConfiguration {
     }
 
     @Bean
-    public RestClient ollamaRestClient(
-            @Value("${iam.ai.ollama.base-url:http://localhost:11434}") String baseUrl,
-            @Value("${iam.ai.ollama.connect-timeout:2s}") Duration connectTimeout,
-            @Value("${iam.ai.ollama.read-timeout:8s}") Duration readTimeout) {
+    public RestClient aiProviderRestClient(
+            @Value("${iam.ai.base-url:http://localhost:11434}") String baseUrl,
+            @Value("${iam.ai.api-key:}") String apiKey,
+            @Value("${iam.ai.connect-timeout:2s}") Duration connectTimeout,
+            @Value("${iam.ai.read-timeout:8s}") Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(readTimeout);
-        return RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
+        RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory);
+        if (StringUtils.hasText(apiKey)) {
+            builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey.trim());
+        }
+        return builder.build();
     }
 
     @Bean
-    public SecurityFilterChain liveSecurityFilterChain(HttpSecurity http, IamRiskMetrics metrics) throws Exception {
+    public SecurityFilterChain liveSecurityFilterChain(
+            HttpSecurity http,
+            IamRiskMetrics metrics,
+            RiskAwareAuthorizationManager riskAuthorizationManager) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = (request, response, exception) -> {
             metrics.recordAuthenticationFailure();
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
@@ -51,6 +63,7 @@ public class LiveIamConfiguration {
                         .hasAuthority("ROLE_iam-telemetry-writer")
                         .requestMatchers(HttpMethod.GET, "/api/risk/advisory")
                         .authenticated()
+                        .requestMatchers("/api/**").access(riskAuthorizationManager)
                         .anyRequest()
                         .denyAll())
                 .exceptionHandling(exceptions -> exceptions

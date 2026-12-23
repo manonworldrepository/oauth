@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.adapter.ai.oauth.iam.risk.controller.IamRiskDemoController;
+import com.adapter.ai.oauth.iam.risk.controller.LiveProtectedResourceController;
+import com.adapter.ai.oauth.iam.risk.controller.LiveRiskController;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
         "iam.velocity.hmac-secret=local-test-secret-with-at-least-thirty-two-bytes",
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak:8080/realms/iam-live",
         "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak:8080/realms/iam-live/protocol/openid-connect/certs",
-        "iam.ai.ollama.base-url=http://localhost:11434"
+        "iam.ai.base-url=http://localhost:11434"
 })
 @ActiveProfiles("live")
 @AutoConfigureMockMvc
@@ -37,8 +40,10 @@ class LiveProfileContextTest {
     @Test
     void wiresLiveServicesWithoutEnablingTheSyntheticDemoController() {
         assertNotNull(applicationContext.getBean(LiveRiskController.class));
+        assertNotNull(applicationContext.getBean(LiveProtectedResourceController.class));
+        assertNotNull(applicationContext.getBean(RiskAwareAuthorizationManager.class));
         assertNotNull(applicationContext.getBean(RedisRiskSignalsProvider.class));
-        assertNotNull(applicationContext.getBean(OllamaRiskAdvisor.class));
+        assertNotNull(applicationContext.getBean(RiskAdvisor.class));
         assertTrue(applicationContext.getBeansOfType(IamRiskDemoController.class).isEmpty());
     }
 

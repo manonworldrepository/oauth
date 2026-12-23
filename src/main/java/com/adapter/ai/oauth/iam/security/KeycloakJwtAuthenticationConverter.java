@@ -36,6 +36,11 @@ public class KeycloakJwtAuthenticationConverter implements Converter<Jwt, Abstra
             if (amrClaim instanceof List<?> methods && methods.contains("mfa")) {
                 authorities.add(new SimpleGrantedAuthority("AMR_MFA"));
             }
+            if (amrClaim instanceof List<?> methods
+                    && methods.stream().filter(String.class::isInstance).map(String.class::cast)
+                            .anyMatch(method -> List.of("otp", "webauthn", "hwk").contains(method))) {
+                authorities.add(new SimpleGrantedAuthority("AMR_ALTERNATE_FACTOR"));
+            }
             return authorities;
         });
     }
