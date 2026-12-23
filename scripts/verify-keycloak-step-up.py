@@ -28,6 +28,27 @@ class VerificationError(RuntimeError):
     pass
 
 
+class SafeCookieProcessor(urllib.request.HTTPCookieProcessor):
+    def http_request(self, request):
+        return self._log_cookie_names(super().http_request(request))
+
+    def https_request(self, request):
+        return self._log_cookie_names(super().https_request(request))
+
+    @staticmethod
+    def _log_cookie_names(request):
+        path = urllib.parse.urlparse(request.full_url).path
+        if "/login-actions/" in path:
+            cookie_header = request.get_header("Cookie") or ""
+            names = sorted(
+                part.split("=", 1)[0].strip()
+                for part in cookie_header.split(";")
+                if "=" in part
+            )
+            print("Sending Keycloak action cookie names: {}".format(", ".join(names) or "none"), flush=True)
+        return request
+
+
 class FormParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -446,7 +467,7 @@ def run():
     callback = ThreadingHTTPServer(("127.0.0.1", 8765), CallbackHandler)
     server_thread = threading.Thread(target=callback.serve_forever, daemon=True)
     server_thread.start()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener = urllib.request.build_opener(SafeCookieProcessor(http.cookiejar.CookieJar()))
     try:
         wait_for_service(
             args.keycloak_url.rstrip("/") + "/realms/iam-live/.well-known/openid-configuration",
