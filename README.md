@@ -23,6 +23,7 @@ AI is treated as an advisory signal, not as the authority that grants access. To
 - [Container deployment](#container-deployment)
 - [Configuration](#configuration)
 - [Project layout](#project-layout)
+- [Reusable Java package](#reusable-java-package)
 - [Scope and production considerations](#scope-and-production-considerations)
 - [References](#references)
 
@@ -374,7 +375,12 @@ src/test/java/com/adapter/ai/oauth/
   iam/security/                  Keycloak JWT, MFA realm, ACR policy, and challenge-handler tests
 src/test/resources/
   iam-test-realm.json            Isolated Keycloak test realm and accounts
+iam-risk-sdk/                    Standalone reusable Java core, Spring Boot, Redis, and AI modules
 ```
+
+## Reusable Java package
+
+The [`iam-risk-sdk`](iam-risk-sdk/README.md) subproject extracts the deterministic risk core and optional Spring Security, Redis velocity, and AI advisory integrations into four independently consumable GitHub Packages Maven artifacts. A tag named `iam-risk-sdk-v<version>` runs the SDK tests and publishes the matching version through GitHub Actions. For consumer walkthroughs, see the [plain Java usage example](iam-risk-sdk/USAGE.md#plain-java-consumer) and the [Spring Boot/Spring Security usage example](iam-risk-sdk/USAGE.md#spring-boot-and-spring-security-consumer); the guide covers GitHub Packages credentials, coordinates, local publication, and security boundaries.
 
 ## Scope and production considerations
 

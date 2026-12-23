@@ -1,0 +1,53 @@
+name: Publish IAM Risk SDK
+
+on:
+  push:
+    tags:
+      - 'iam-risk-sdk-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-iam-risk-sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Test and publish SDK artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+
+      - name: Validate release tag and version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#iam-risk-sdk-v}"
+          if [[ "$version" == "$GITHUB_REF_NAME" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid IAM Risk SDK release tag: $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "SDK_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Test SDK modules
+        run: ./gradlew --no-daemon -p iam-risk-sdk test
+
+      - name: Publish SDK modules to GitHub Packages
+        run: ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publish
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
