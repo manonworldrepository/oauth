@@ -39,13 +39,32 @@ class SafeCookieProcessor(urllib.request.HTTPCookieProcessor):
     def _log_cookie_names(request):
         path = urllib.parse.urlparse(request.full_url).path
         if "/login-actions/" in path:
-            cookie_header = request.get_header("Cookie") or request.unredirected_hdrs.get("Cookie", "")
+            cookie_header = request.get_header("Cookie") or next(
+                (
+                    value
+                    for name, value in request.unredirected_hdrs.items()
+                    if name.lower() == "cookie"
+                ),
+                "",
+            )
             names = sorted(
                 part.split("=", 1)[0].strip()
                 for part in cookie_header.split(";")
                 if "=" in part
             )
-            print("Sending Keycloak action cookie names: {}".format(", ".join(names) or "none"), flush=True)
+            header_names = sorted(
+                {
+                    name.lower()
+                    for headers in (request.headers, request.unredirected_hdrs)
+                    for name in headers
+                }
+            )
+            print(
+                "Sending Keycloak action cookies: {}; header_names={}".format(
+                    ", ".join(names) or "none", ", ".join(header_names) or "none"
+                ),
+                flush=True,
+            )
         return request
 
 

@@ -5,8 +5,7 @@ Notable changes to this project are documented here.
 ## [2.1.2] - 2026-12-23
 
 ### Changed
-- The Keycloak step-up verifier reports its basic-ACR and gold-ACR phases and logs hostname, cookie names, and cookie scopes without cookie values or credentials.
-- Renamed the advisor test file to `OpenAiCompatibleRiskAdvisorTest.java` to match its class after the provider abstraction refactor.
+- CI now uses a consistent `localhost` hostname for Keycloak, its JWT issuer, and the step-up verifier; the verifier also reports safe authentication phases and cookie metadata on failure.
 
 ## [2.1.1] - 2026-12-23
 
