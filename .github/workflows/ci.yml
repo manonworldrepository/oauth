@@ -92,7 +92,9 @@ jobs:
 
       - name: Capture Keycloak logs after failure
         if: failure()
-        run: docker compose --profile live --profile ollama logs --tail 150 keycloak
+        run: |
+          docker compose --profile live --profile ollama logs --tail 150 keycloak
+          exit 1
 
       - name: Verify scenario data through Grafana
         run: python3 scripts/verify-grafana-scenarios.py --timeout-seconds 120

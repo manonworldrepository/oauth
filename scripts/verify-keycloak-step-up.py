@@ -39,7 +39,7 @@ class SafeCookieProcessor(urllib.request.HTTPCookieProcessor):
     def _log_cookie_names(request):
         path = urllib.parse.urlparse(request.full_url).path
         if "/login-actions/" in path:
-            cookie_header = request.get_header("Cookie") or ""
+            cookie_header = request.get_header("Cookie") or request.unredirected_hdrs.get("Cookie", "")
             names = sorted(
                 part.split("=", 1)[0].strip()
                 for part in cookie_header.split(";")
