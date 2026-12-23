@@ -16,9 +16,17 @@ concurrency:
 
 jobs:
   test:
-    name: Tests (Java 25)
+    name: Tests and live Grafana scenarios (Java 25)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      IAM_VELOCITY_HMAC_SECRET: ci-only-velocity-hmac-secret-not-for-production-2026
+      KEYCLOAK_ADMIN_USERNAME: ci-admin
+      KEYCLOAK_ADMIN_PASSWORD: ci-only-keycloak-password
+      GRAFANA_ADMIN_USERNAME: admin
+      GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password
+      IAM_AI_OLLAMA_CONNECT_TIMEOUT: 5s
+      IAM_AI_OLLAMA_READ_TIMEOUT: 60s
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -37,3 +45,51 @@ jobs:
 
       - name: Run tests
         run: bash ./gradlew --no-daemon test
+
+      - name: Start live IAM observability stack
+        run: docker compose --profile live up --build --detach
+
+      - name: Wait for services and prepare Ollama model
+        shell: bash
+        run: |
+          ready=false
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://127.0.0.1:8080/actuator/health >/dev/null \
+              && curl --fail --silent http://127.0.0.1:8081/realms/iam-live/.well-known/openid-configuration >/dev/null \
+              && curl --fail --silent http://127.0.0.1:9090/-/ready >/dev/null \
+              && curl --fail --silent http://127.0.0.1:3000/api/health >/dev/null \
+              && curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker compose --profile live ps
+            docker compose --profile live logs --tail 100
+            exit 1
+          fi
+          docker compose --profile live exec -T ollama ollama pull qwen2.5:0.5b
+          docker compose --profile live exec -T ollama ollama run qwen2.5:0.5b "Return exactly READY."
+
+      - name: Simulate all IAM risk scenarios
+        shell: bash
+        run: |
+          app_container=$(docker compose --profile live ps -q app)
+          source_id=$(docker inspect --format='{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$app_container")
+          if [ -z "$source_id" ]; then
+            echo "Could not determine the Compose gateway for credential-stuffing telemetry"
+            exit 1
+          fi
+          echo "Using Compose gateway for source-scoped credential-stuffing test: $source_id"
+          python3 scripts/simulate-security-scenarios.py --source-id "$source_id"
+          # Establish a Prometheus counter sample before the second run so the dashboard's increase/rate panels show data.
+          sleep 6
+          python3 scripts/simulate-security-scenarios.py --source-id "$source_id"
+
+      - name: Verify scenario data through Grafana
+        run: python3 scripts/verify-grafana-scenarios.py --timeout-seconds 120
+
+      - name: Stop live IAM observability stack
+        if: always()
+        run: docker compose --profile live down --volumes --remove-orphans

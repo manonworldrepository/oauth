@@ -1,0 +1,30 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${IAM_OIDC_ISSUER_URI:http://keycloak:8080/realms/iam-live}
+          jwk-set-uri: ${IAM_OIDC_JWK_SET_URI:http://keycloak:8080/realms/iam-live/protocol/openid-connect/certs}
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+
+iam:
+  velocity:
+    hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
+  ai:
+    ollama:
+      base-url: ${IAM_AI_OLLAMA_BASE_URL:http://localhost:11434}
+      model: ${IAM_AI_OLLAMA_MODEL:qwen2.5:0.5b}
+      connect-timeout: ${IAM_AI_OLLAMA_CONNECT_TIMEOUT:2s}
+      read-timeout: ${IAM_AI_OLLAMA_READ_TIMEOUT:8s}

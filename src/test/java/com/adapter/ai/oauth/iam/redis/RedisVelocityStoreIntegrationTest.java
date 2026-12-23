@@ -38,7 +38,9 @@ class RedisVelocityStoreIntegrationTest {
 
         StringRedisTemplate redis = new StringRedisTemplate(connectionFactory);
         redis.afterPropertiesSet();
-        velocityStore = new RedisVelocityStore(redis, loadScript(), "integration-test-hmac-secret-32-bytes");
+        velocityStore = new RedisVelocityStore(
+                redis, loadScript("redis/dedup_and_window.lua", List.class), loadScript("redis/count_window.lua", Long.class),
+                "integration-test-hmac-secret-32-bytes");
     }
 
     @AfterAll
@@ -90,6 +92,19 @@ class RedisVelocityStoreIntegrationTest {
     }
 
     @Test
+    void countsOnlyEventsInsideTheRequestedWindowAndSupportsDistinctMembers() {
+        String tenant = UUID.randomUUID().toString();
+        velocityStore.recordEvent(tenant, "source", "failed-logins", "attempt-1", 1_000, 10_000, 60);
+        velocityStore.recordEvent(tenant, "source", "distinct-accounts", "attempt-1-account", "alice", 1_000, 10_000, 60);
+        velocityStore.recordEvent(tenant, "source", "distinct-accounts", "attempt-2-account", "alice", 2_000, 10_000, 60);
+        velocityStore.recordEvent(tenant, "source", "distinct-accounts", "attempt-3-account", "bob", 3_000, 10_000, 60);
+
+        assertEquals(1, velocityStore.countWindow(tenant, "source", "failed-logins", 4_000, 6_000));
+        assertEquals(2, velocityStore.countWindow(tenant, "source", "distinct-accounts", 4_000, 6_000));
+        assertEquals(1, velocityStore.countWindow(tenant, "source", "distinct-accounts", 8_000, 6_000));
+    }
+
+    @Test
     void rejectsInvalidVelocityArgumentsBeforeRedisAccess() {
         assertThrows(IllegalArgumentException.class,
                 () -> velocityStore.recordEvent("tenant", "subject", "metric", "event", 1_000, 0, 60));
@@ -106,10 +121,10 @@ class RedisVelocityStoreIntegrationTest {
         return velocityStore.recordEvent(tenant, subject, metric, eventId, now, 1_500, 60);
     }
 
-    private static RedisScript<List> loadScript() {
-        DefaultRedisScript<List> script = new DefaultRedisScript<>();
-        script.setLocation(new ClassPathResource("redis/dedup_and_window.lua"));
-        script.setResultType(List.class);
+    private static <T> RedisScript<T> loadScript(String path, Class<T> resultType) {
+        DefaultRedisScript<T> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource(path));
+        script.setResultType(resultType);
         script.getScriptAsString();
         return script;
     }

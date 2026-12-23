@@ -8,12 +8,12 @@ class RedisVelocityStoreValidationTest {
 
     @Test
     void requiresASecretSuitableForHmacKeying() {
-        assertThrows(IllegalArgumentException.class, () -> new RedisVelocityStore(null, null, "short"));
+        assertThrows(IllegalArgumentException.class, () -> new RedisVelocityStore(null, null, null, "short"));
     }
 
     @Test
     void rejectsMalformedVelocityEventsBeforeRedisIsAccessed() {
-        RedisVelocityStore store = new RedisVelocityStore(null, null, "unit-test-hmac-secret-long-enough-32-bytes");
+        RedisVelocityStore store = new RedisVelocityStore(null, null, null, "unit-test-hmac-secret-long-enough-32-bytes");
 
         assertThrows(IllegalArgumentException.class,
                 () -> store.recordEvent("tenant", "subject", "metric", "event", -1, 1_000, 60));

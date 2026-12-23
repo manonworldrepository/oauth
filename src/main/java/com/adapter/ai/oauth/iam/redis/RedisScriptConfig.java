@@ -17,4 +17,12 @@ public class RedisScriptConfig {
         script.setResultType(List.class);
         return script;
     }
+
+    @Bean
+    public RedisScript<Long> countWindowScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("redis/count_window.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
 }

@@ -1,26 +1,41 @@
 services:
   app:
+    profiles: ["live"]
     build:
       context: .
       dockerfile: Dockerfile
     environment:
       IAM_VELOCITY_HMAC_SECRET: ${IAM_VELOCITY_HMAC_SECRET:?Set IAM_VELOCITY_HMAC_SECRET to a random secret of at least 32 bytes}
       IAM_RISK_STEP_UP_THRESHOLD: ${IAM_RISK_STEP_UP_THRESHOLD:-0.75}
+      IAM_OIDC_ISSUER_URI: http://keycloak:8080/realms/iam-live
+      IAM_OIDC_JWK_SET_URI: http://keycloak:8080/realms/iam-live/protocol/openid-connect/certs
+      IAM_AI_OLLAMA_BASE_URL: http://ollama:11434
+      IAM_AI_OLLAMA_MODEL: ${IAM_AI_OLLAMA_MODEL:-qwen2.5:0.5b}
+      IAM_AI_OLLAMA_CONNECT_TIMEOUT: ${IAM_AI_OLLAMA_CONNECT_TIMEOUT:-2s}
+      IAM_AI_OLLAMA_READ_TIMEOUT: ${IAM_AI_OLLAMA_READ_TIMEOUT:-8s}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_PROFILES_ACTIVE: live
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       redis:
         condition: service_healthy
+      keycloak:
+        condition: service_started
+      ollama:
+        condition: service_started
     restart: unless-stopped
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.1
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://keycloak:8080
+    volumes:
+      - ./src/main/resources/keycloak/iam-live-realm.json:/opt/keycloak/data/import/iam-live-realm.json:ro
     ports:
       - "127.0.0.1:8081:8080"
     restart: unless-stopped
@@ -39,7 +54,7 @@ services:
 
   ollama:
     image: ollama/ollama:0.40.22
-    profiles: ["ai"]
+    profiles: ["live"]
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
     ports:
@@ -48,6 +63,42 @@ services:
       - ollama-data:/root/.ollama
     restart: unless-stopped
 
+  prometheus:
+    profiles: ["live"]
+    image: prom/prometheus:v3.6.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      app:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["live"]
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USERNAME:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-dev-only-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   redis-data:
   ollama-data:
+  prometheus-data:
+  grafana-data:
