@@ -5,7 +5,7 @@ Notable changes to this project are documented here.
 ## [2.1.2] - 2026-12-23
 
 ### Changed
-- CI now uses a consistent `localhost` hostname for Keycloak, its JWT issuer, and the step-up verifier; the verifier also reports safe authentication phases and cookie metadata on failure.
+- CI runs the Keycloak step-up verifier inside the Compose network using service DNS names, avoiding host-side cookie handling; the verifier also reports safe authentication phases and cookie metadata on failure.
 
 ## [2.1.1] - 2026-12-23
 
