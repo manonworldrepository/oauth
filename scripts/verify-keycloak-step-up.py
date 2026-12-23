@@ -199,6 +199,18 @@ def safe_url_details(url):
     )
 
 
+def cookie_scope_details(opener):
+    for handler in opener.handlers:
+        cookie_jar = getattr(handler, "cookiejar", None)
+        if cookie_jar is not None:
+            scopes = sorted(
+                "{}@{}{}".format(cookie.name, cookie.domain or "host-only", cookie.path)
+                for cookie in cookie_jar
+            )
+            return ", ".join(scopes) or "none"
+    return "unavailable"
+
+
 def totp(secret, timestamp=None):
     secret = secret.replace(" ", "").upper()
     try:
@@ -310,6 +322,14 @@ def authenticate_form(opener, response, username, password, configured_secret):
             data=urllib.parse.urlencode(fields).encode("utf-8"),
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
+        )
+        page_host = urllib.parse.urlparse(current_url).netloc
+        action_host = urllib.parse.urlparse(action).netloc
+        print(
+            "Posting Keycloak form: page_host={}, action_host={}, cookie_scopes={}".format(
+                page_host, action_host, cookie_scope_details(opener)
+            ),
+            flush=True,
         )
         response = open_url(opener, request)
 
@@ -433,7 +453,7 @@ def run():
             "Keycloak realm",
         )
         wait_for_service(args.app_url.rstrip("/") + "/actuator/health", "Application")
-        print("Starting basic-ACR authentication.")
+        print("Starting basic-ACR authentication.", flush=True)
         basic_token, basic_claims, secret = authorization_code(
             opener, args.keycloak_url, args.username, password, "basic", max_age=300
         )
@@ -477,7 +497,7 @@ def run():
         if status != 401 or not challenge or "insufficient_user_authentication" not in challenge:
             raise VerificationError("The basic-ACR request did not receive a step-up challenge")
 
-        print("Starting gold-ACR step-up authentication.")
+        print("Starting gold-ACR step-up authentication.", flush=True)
         gold_token, gold_claims, enrolled_secret = authorization_code(
             opener,
             args.keycloak_url,

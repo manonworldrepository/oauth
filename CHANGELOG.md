@@ -5,7 +5,7 @@ Notable changes to this project are documented here.
 ## [2.1.2] - 2026-12-23
 
 ### Changed
-- The Keycloak step-up verifier reports whether it is starting basic-ACR authentication or gold-ACR step-up, improving safe diagnostics without printing credentials or tokens.
+- The Keycloak step-up verifier reports its basic-ACR and gold-ACR phases and, on form submission, logs hostname and cookie scope metadata without cookie values or credentials.
 - Renamed the advisor test file to `OpenAiCompatibleRiskAdvisorTest.java` to match its class after the provider abstraction refactor.
 
 ## [2.1.1] - 2026-12-23
