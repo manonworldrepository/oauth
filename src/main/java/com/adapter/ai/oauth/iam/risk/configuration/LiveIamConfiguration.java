@@ -3,6 +3,8 @@ package com.adapter.ai.oauth.iam.risk.configuration;
 import com.adapter.ai.oauth.iam.risk.IamRiskMetrics;
 import com.adapter.ai.oauth.iam.risk.RiskAwareAuthorizationManager;
 import com.adapter.ai.oauth.iam.security.KeycloakJwtAuthenticationConverter;
+import com.adapter.ai.oauth.iam.security.StepUpAccessDeniedHandler;
+import com.adapter.ai.oauth.iam.security.StepUpAuthenticationPolicy;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,7 +52,8 @@ public class LiveIamConfiguration {
     public SecurityFilterChain liveSecurityFilterChain(
             HttpSecurity http,
             IamRiskMetrics metrics,
-            RiskAwareAuthorizationManager riskAuthorizationManager) throws Exception {
+            RiskAwareAuthorizationManager riskAuthorizationManager,
+            StepUpAuthenticationPolicy stepUpPolicy) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = (request, response, exception) -> {
             metrics.recordAuthenticationFailure();
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
@@ -68,10 +71,7 @@ public class LiveIamConfiguration {
                         .denyAll())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler((request, response, exception) -> {
-                            metrics.recordAuthorizationDenial();
-                            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                        }))
+                        .accessDeniedHandler(new StepUpAccessDeniedHandler(metrics, stepUpPolicy)))
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new KeycloakJwtAuthenticationConverter())))

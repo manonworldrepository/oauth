@@ -15,6 +15,7 @@ AI is treated as an advisory signal, not as the authority that grants access. To
 - [Build and test](#build-and-test)
 - [Local risk demo](#local-risk-demo)
 - [Live local profile](#live-local-profile)
+- [End-to-end MFA step-up](#end-to-end-mfa-step-up)
 - [Prometheus and Grafana monitoring](#prometheus-and-grafana-monitoring)
 - [Cross-platform scenario simulator](#cross-platform-scenario-simulator)
 - [What is implemented](#what-is-implemented)
@@ -55,7 +56,7 @@ Repository-declared versions and the local tool versions installed for this setu
 | Prometheus image | 3.6.0 |
 | Grafana image | 12.2.0 |
 | Java container base | Eclipse Temurin 25 JDK/JRE |
-| Application / Helm chart | `0.0.1-SNAPSHOT` / `0.1.0` |
+| Application / Helm chart | `2.1.0` / `2.1.0` |
 | GitHub Actions checkout | 7.0.1 |
 | GitHub Actions setup-java | 6.3.0 |
 | Gradle GitHub Actions | 6.5.0 |
@@ -74,12 +75,13 @@ The PowerShell clients were installed with `scoop install kubectl helm minikube`
 | --- | --- | --- |
 | `v1.0.0` | Ollama supplied advisory text about deterministic risk findings. Its output did not make access decisions or execute remediation. | The project demonstrated risk detection and recommendations; risk findings did not automatically enforce the listed mitigations on protected application APIs. |
 | `v2.0.0` | A configuration-selected, OpenAI-compatible provider returns constrained, structured advisory text. The application validates it; it cannot choose or override the remediation plan. | Deterministic Java policy and threat strategies apply selected deny and step-up controls to this application's protected APIs using authenticated identity and Redis-backed telemetry. The model does not execute these controls. |
+| `v2.1.0` | Keeps the v2.0 advisory-only model boundary; AI still cannot authorize requests or mutate IAM resources. | Adds an end-to-end Keycloak TOTP step-up flow using LoA/ACR, fresh `auth_time` validation, and an RFC 9470-style challenge, with CI verification. |
 
-In short, v2 automates selected application-level security controls, **not IAM administration by AI**. Neither version lets a model mutate roles, policies, groups, sessions, or credentials. Automatic Keycloak login throttling, session revocation, OAuth credential rotation, MFA-push cancellation, and external alerting are still outside this sample and require dedicated integrations.
+In short, v2 automates selected application-level security controls, **not IAM administration by AI**. No version lets a model mutate roles, policies, groups, sessions, or credentials. Automatic Keycloak login throttling, session revocation, OAuth credential rotation, MFA-push cancellation, and external alerting are still outside this sample and require dedicated integrations.
 
 ## Continuous integration
 
-The `.github/workflows/ci.yml` workflow runs the Gradle test suite on pushes to `main`, pull requests, and manual dispatch. It uses the latest stable GitHub Actions releases checked on 2026-12-22, Temurin Java 25, and an Ubuntu GitHub-hosted runner. After the unit and Testcontainers tests, CI starts the live Compose stack, obtains Keycloak tokens, sends the five synthetic risk scenarios through Redis, verifies the protected sample API is denied by the deterministic risk gate, and checks threat findings and accepted event types through Grafana's provisioned dashboard datasource. The simulator runs twice so Prometheus has counter samples for the dashboard's rate/increase panels. CI uses disposable test-only credentials and requires no GitHub secrets; it tears down its Compose containers and volumes after the job.
+The `.github/workflows/ci.yml` workflow runs the Gradle test suite on pushes to `main`, pull requests, and manual dispatch. It uses the latest stable GitHub Actions releases checked on 2026-12-22, Temurin Java 25, and an Ubuntu GitHub-hosted runner. After the unit and Testcontainers tests, CI starts the live Compose stack, verifies the Keycloak TOTP step-up flow from `basic` to `gold`, sends the five synthetic risk scenarios through Redis, verifies the protected sample API is denied by the deterministic risk gate, and checks threat findings and accepted event types through Grafana's provisioned dashboard datasource. The simulator runs twice so Prometheus has counter samples for the dashboard's rate/increase panels. CI uses disposable test-only credentials and requires no GitHub secrets; it tears down its Compose containers and volumes after the job.
 
 ## Build and test
 
@@ -143,7 +145,7 @@ docker compose --profile live --profile ollama exec ollama ollama pull qwen2.5:0
 docker compose --profile live --profile ollama ps
 ```
 
-Keep the terminal with these environment variables open while managing the stack. On Windows, use PowerShell with Docker Compose available, or run the Bash commands in WSL from the repository mounted at `/mnt/d/oauth`. The first Ollama model pull can take several minutes. Wait until the app health check and Keycloak are reachable before running the simulator; verify with `http://127.0.0.1:8080/actuator/health` and `http://127.0.0.1:8081/realms/iam-live/.well-known/openid-configuration`. If the Grafana data volume was initialized earlier, use its existing admin password; changing `GRAFANA_ADMIN_PASSWORD` does not reset a persisted Grafana account.
+Keep the terminal with these environment variables open while managing the stack. On Windows, use PowerShell with Docker Compose available, or run the Bash commands in WSL from the repository mounted at `/mnt/d/oauth`. Compose advertises `http://127.0.0.1:8081` as Keycloak's public hostname for the host-side OIDC callback; the app validates that public issuer while fetching JWKs over the private Docker network. Set `KEYCLOAK_HOSTNAME_URL` and `IAM_OIDC_ISSUER_URI` together if you change the public URL. The first Ollama model pull can take several minutes. Wait until the app health check and Keycloak are reachable before running the simulator; verify with `http://127.0.0.1:8080/actuator/health` and `http://127.0.0.1:8081/realms/iam-live/.well-known/openid-configuration`. If the Grafana data volume was initialized earlier, use its existing admin password; changing `GRAFANA_ADMIN_PASSWORD` does not reset a persisted Grafana account.
 
 ### Configure another AI provider
 
@@ -159,7 +161,7 @@ docker compose --profile live up --build -d
 
 Set `GEMINI_API_KEY` through your shell’s secure environment or a secret manager before copying it to `IAM_AI_API_KEY`. For another compatible service, configure its API base URL, chat-completions path, model identifier, and optional bearer API key the same way. The provider must accept the standard `model`/`messages` request and return assistant text in `choices[0].message.content`; the application validates that text as a constrained advisory. Providers exposing only a different native API require an adapter, not just configuration. This adapter does not call GitHub Copilot: Copilot is not a generic inference endpoint for this application.
 
-The sample realm has local-only users `alice` and `telemetry-agent`; their development passwords are `alice-local-password` and `telemetry-local-password`. Do not reuse these credentials or the imported realm in a deployed environment. The `telemetry-agent` realm role is required to submit telemetry; `alice` can read an advisory. Both tokens include the local `tenant_id` claim. If no Grafana password is supplied, Compose uses `local-dev-only-change-me`; this fallback is for loopback-only development and should not be used beyond it.
+The sample realm has local-only users `alice`, `telemetry-agent`, and `stepup-user`; their development passwords are `alice-local-password`, `telemetry-local-password`, and `stepup-local-password`. `stepup-user` is required to enroll TOTP on first authentication and is used only by the step-up exercise. Do not reuse these credentials or the imported realm in a deployed environment. The `telemetry-agent` realm role is required to submit telemetry; `alice` can read an advisory. Their tokens include the local `tenant_id` claim. If no Grafana password is supplied, Compose uses `local-dev-only-change-me`; this fallback is for loopback-only development and should not be used beyond it.
 
 Obtain local access tokens and submit a sample impossible-travel event:
 
@@ -179,17 +181,29 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8080/api/risk/advisory' -Headers @{ Aut
 
 `POST /api/risk/events` accepts `FAILED_LOGIN`, `IMPOSSIBLE_TRAVEL`, `NEW_ASN`, `NEW_DEVICE`, `OAUTH_EXCHANGE`, `UNUSUAL_SCOPES`, `PRIVILEGED_ACTION`, `SENSITIVE_GRANT`, `MFA_PUSH_ATTEMPT`, and `MFA_PUSH_DENIAL`. For `FAILED_LOGIN`, `subjectId` is the affected account and `sourceId` is the observed source; other event types use `subjectId` for the actor/client. Send a unique `eventId` per event. Redis hashes tenant, subject, metric, and member identifiers; the AI prompt contains only aggregate signals and deterministic findings, never JWTs or raw identifiers. The advisory endpoint returns the deterministic Java assessment, a deterministic remediation plan, and validated provider text/action. The AI recommendation cannot select or override the remediation plan.
 
-In the `live` profile, `GET /api/protected/check` is a harmless sample resource guarded by the deterministic `RiskAwareAuthorizationManager`; it returns 200 at baseline and 403 when active risk controls deny the request. Non-telemetry `/api/**` routes use that same gate, while telemetry ingestion remains available to the authorized writer and the advisory endpoint remains readable to authenticated users. The controls are source-scoped API denial for stuffing signals (not account lockout), MFA step-up for suspicious sessions, denial of runaway workload requests, denial of sensitive role/grant/admin paths while a privilege-escalation signal is active, and an alternate-factor requirement after MFA push fatigue. Scorer/Redis errors fail closed on protected API routes. The model is not called by the authorization manager and cannot grant access.
+In the `live` profile, `GET /api/protected/check` is a harmless sample resource guarded by the deterministic `RiskAwareAuthorizationManager`; it returns 200 at baseline, 401 with an MFA step-up challenge when stronger authentication is required, and 403 for hard denials. Non-telemetry `/api/**` routes use that same gate, while telemetry ingestion remains available to the authorized writer and the advisory endpoint remains readable to authenticated users. The controls are source-scoped API denial for stuffing signals (not account lockout), MFA step-up for suspicious sessions, denial of runaway workload requests, denial of sensitive role/grant/admin paths while a privilege-escalation signal is active, and an alternate-factor requirement after MFA push fatigue. Scorer/Redis errors fail closed on protected API routes. The model is not called by the authorization manager and cannot grant access.
 
 This profile uses real Keycloak and Redis, and calls the configured AI provider only for advisory text; event ingestion is an authenticated telemetry API—not an automatic Keycloak login-event listener. A trusted upstream collector must forward actual identity events and must be granted `iam-telemetry-writer`; direct sample POSTs only exercise the pipeline with caller-provided event data. Ensure the event subject identifier matches the authenticated JWT principal and the event source matches the address the app observes; trust only a controlled collector and configure trusted-proxy handling before using source IPs behind a proxy. The protected sample route demonstrates application API enforcement; it does not intercept Keycloak login/token endpoints or automatically revoke Keycloak sessions, rotate client credentials, stop Keycloak MFA pushes, or deliver owner alerts. Those external actions need dedicated Keycloak/proxy integrations. Keep the writer credential restricted, validate telemetry at its source, and never expose the development Keycloak realm publicly. To stop the local Ollama stack without deleting persistent Redis/Ollama/Prometheus/Grafana data, run `docker compose --profile live --profile ollama down`.
 
 The recommended live workflow runs the app and its dependencies together in Compose. Redis is intentionally not published to the host; running Spring Boot directly on Windows, macOS, or Linux therefore requires a separately reachable Redis service or an explicit loopback-only port mapping and matching `SPRING_DATA_REDIS_HOST` configuration.
 
+## End-to-end MFA step-up
+
+The imported Keycloak realm configures the `iam-browser-step-up` flow with `basic` mapped to LoA 1 (password) and `gold` mapped to LoA 2 (password plus TOTP). A request with a `SESSION_HIJACKING` risk signal or another high-risk assessment is denied until the access token has `acr=gold` and a recent `auth_time`. The live API returns an RFC 9470-style `401` challenge, for example `Bearer error="insufficient_user_authentication", acr_values="gold", max_age="300"`; it does not redirect an API caller itself. The client must start an OIDC Authorization Code + PKCE request with `acr_values=gold` and `max_age=300`, let Keycloak prompt for the configured TOTP, exchange the new code, and retry with the newly issued access token. Raw `amr` hints alone are not sufficient for authorization.
+
+To exercise the full flow against the live stack, ensure Python 3.8+ is available and that TCP port `8765` is free for the loopback OIDC callback. The first run enrolls the development `stepup-user` in TOTP; it then submits an impossible-travel event, verifies that the basic token receives a step-up challenge, completes the `gold` authentication, and confirms that the protected request succeeds:
+
+```powershell
+py -3 .\scripts\verify-keycloak-step-up.py
+```
+
+If the Python launcher is unavailable, use `python .\scripts\verify-keycloak-step-up.py`. In macOS, Linux, or WSL, run `python3 scripts/verify-keycloak-step-up.py`. Override the local user and endpoint through `IAM_STEP_UP_USERNAME`, `IAM_STEP_UP_PASSWORD`, `IAM_STEP_UP_KEYCLOAK_URL`, and `IAM_STEP_UP_APP_URL`. For an account that already has TOTP enrolled, provide its Base32 enrollment secret through `IAM_STEP_UP_TOTP_SECRET`; the script keeps any newly enrolled secret in memory and does not print or persist it. The imported realm and credentials are for isolated local/CI testing only.
+
 ## Prometheus and Grafana monitoring
 
 Compose provisions Prometheus at `http://127.0.0.1:9090` and Grafana at `http://127.0.0.1:3000` (username `admin`, password from `GRAFANA_ADMIN_PASSWORD`, or the local-only fallback above). Open the **IAM Risk & Security Overview** dashboard in the **IAM observability** folder. Prometheus scrapes the app's `GET /actuator/prometheus` endpoint every 5 seconds; the health and metrics endpoints are permitted by the live security chain and are only published through the loopback-bound app port.
 
-The dashboard tracks authentication failures (401), authorization denials (403), accepted/rejected telemetry event types, deterministic findings across all five threat categories, step-up assessments, AI advisory success/errors, HTTP response rates, and scrape health. Metrics use only bounded event/threat/reason/outcome labels; they do not contain usernames, tenant IDs, IPs, tokens, or request IDs. Counters start at zero on app restart; Prometheus keeps its local history in a named volume. `iam_risk_findings_total` increments when an authenticated advisory is evaluated, not merely when an event is ingested.
+The dashboard tracks authentication failures (401), authorization denials (403), accepted/rejected telemetry event types, deterministic findings across all five threat categories, step-up assessments, AI advisory success/errors, HTTP response rates, and scrape health. The `iam_step_up_challenges_total` counter separately records protected requests that received an interactive step-up challenge. Metrics use only bounded event/threat/reason/outcome labels; they do not contain usernames, tenant IDs, IPs, tokens, or request IDs. Counters start at zero on app restart; Prometheus keeps its local history in a named volume. `iam_risk_findings_total` increments when an authenticated advisory is evaluated, not merely when an event is ingested.
 
 ## Cross-platform scenario simulator
 
@@ -236,20 +250,20 @@ These submissions are synthetic telemetry—not actual failed password attempts,
 
 - Unauthenticated requests are denied without calling the scorer.
 - Low-risk requests are allowed by this manager.
-- A high score or explicit `stepUpRequired` result requires MFA.
+- A high score or explicit `stepUpRequired` result requires an access token with the configured ACR and a recent `auth_time`; missing, stale, malformed, or future timestamps do not satisfy step-up.
 - Source-scoped credential-stuffing and runaway NHI findings deny protected API requests; the former blocks by source and does not lock victim accounts.
-- Session-hijacking findings require an MFA claim; MFA-fatigue findings require a distinct alternate-factor claim (`otp`, `webauthn`, or `hwk`), not push-MFA alone.
+- Session-hijacking and MFA-fatigue findings require the Keycloak `gold` LoA token, which the sample realm issues only after its TOTP step; an `amr` string by itself is not accepted.
 - Privilege-escalation findings deny sensitive admin, roles, permissions, grants, and access-request paths while the signal is active.
 - Scoring failures deny protected `/api/**` and admin requests; the low-risk fallback applies only to routes outside those protected paths.
 - Risk scores must be finite values from `0` to `1`; assessments also carry threat categories, a reason code, model version, and feature-schema version.
 
-`GET /api/protected/check` is a harmless live-profile resource for exercising the real Keycloak → Redis signals → authorization-gate flow. `GET /api/risk/advisory` returns a deterministic remediation plan and an optional provider advisory; if the provider is unavailable, the plan is still returned. The AI provider does not decide whether a request is authorized, and no model output can relax a gate.
+`GET /api/protected/check` is a harmless live-profile resource for exercising the real Keycloak → Redis signals → authorization-gate flow. Requests needing stronger authentication receive `401` with a `WWW-Authenticate` challenge for the configured ACR and maximum age; hard policy denials remain `403`. `GET /api/risk/advisory` returns a deterministic remediation plan and an optional provider advisory; if the provider is unavailable, the plan is still returned. The AI provider does not decide whether a request is authorized, and no model output can relax a gate.
 
 ### IAM risk decision agent
 
 `IamRiskDecisionAgent` provides an explainable deterministic baseline for credential stuffing, session hijacking/impossible travel, non-human OAuth client runaway behavior, privilege-escalation velocity, and MFA push fatigue. Under `live`, `RedisRiskSignalsProvider` reads tenant-scoped velocity windows recorded through the authenticated telemetry endpoint. `RiskRemediationPlanner` maps findings to fixed action types, and `RiskAwareAuthorizationManager` enforces the applicable application API gates. `OpenAiCompatibleRiskAdvisor` receives only aggregate counts and deterministic findings, requests a structured response, validates it against a fixed action allowlist, and returns advice separately from the deterministic assessment and plan.
 
-The application gates its own API requests but does not mutate accounts, tokens, or policies. Credential-stuffing findings deny the observed source from protected application APIs without locking victim accounts; privilege-risk routes are denied pending a separate human review/approval workflow; suspicious sessions require MFA; runaway workload API requests are denied; and MFA fatigue requires an alternate factor. The configured AI provider is used only for a constrained natural-language advisory; it is not the authorizer and no trained risk model is included. Thresholds in the starter policy must be calibrated against tenant-specific telemetry before production use.
+The application gates its own API requests but does not mutate accounts, tokens, or policies. Credential-stuffing findings deny the observed source from protected application APIs without locking victim accounts; privilege-risk routes are denied pending a separate human review/approval workflow; suspicious sessions and MFA-fatigue findings require a fresh `gold` ACR issued after TOTP step-up; and runaway workload API requests are denied. The configured AI provider is used only for a constrained natural-language advisory; it is not the authorizer and no trained risk model is included. Thresholds in the starter policy must be calibrated against tenant-specific telemetry before production use.
 
 ### Guarded policy review
 
@@ -263,11 +277,11 @@ For future LLM-assisted policy review, keep structured output constrained to val
 
 | Area | Coverage |
 | --- | --- |
-| Risk authorization and decision agent | Unauthenticated requests, low/high risk, MFA and alternate-factor step-up, fail-closed scorer outages, all five threat gates, remediation mapping, combined findings, and feature validation. |
+| Risk authorization and decision agent | Unauthenticated requests, low/high risk, fresh ACR/auth-time step-up, hard-denial precedence, fail-closed scorer outages, all five threat gates, remediation mapping, combined findings, and feature validation. |
 | Policy review | Secret-pattern rejection, tenant boundary, lint results, required draft fields, and owner approval. |
 | Redis velocity | External Lua resource execution, deduplication, distinct-member counts, sliding-window pruning, tenant/metric isolation, and invalid input handling. |
-| Live profile | Redis feature mapping, Keycloak role/MFA-claim conversion, OpenAI-compatible structured-response allowlisting and outage independence, risk-gated sample API, and API boundaries. |
-| Metrics and monitoring | Low-cardinality IAM counters, 401 instrumentation, Prometheus actuator endpoint exposure, and dashboard configuration. |
+| Live profile | Redis feature mapping, Keycloak role and ACR/auth-time validation, interactive step-up challenge handling, OpenAI-compatible structured-response allowlisting and outage independence, and risk-gated sample API. |
+| Metrics and monitoring | Low-cardinality IAM counters, step-up challenge visibility, Prometheus actuator endpoint exposure, and dashboard verification. |
 | Keycloak | Valid signature/issuer, realm roles, tampered signatures, and unexpected issuer rejection. |
 
 ## Redis velocity tracking
@@ -293,15 +307,15 @@ Spring Boot maps that environment variable to `iam.velocity.hmac-secret`. Use a 
 
 ## Container deployment
 
-The root `Dockerfile` builds the Spring Boot application as a non-root container. `compose.yaml` provides a `live` stack with the app, Keycloak `26.4.1`, Redis `7.4.2-alpine`, Prometheus `3.6.0`, and Grafana `12.2.0`; the optional `ollama` profile adds Ollama `0.40.22` for local inference. Redis, model, and monitoring data use named volumes. Keycloak imports the development-only realm from `src/main/resources/keycloak/iam-live-realm.json`. Keycloak runs in development mode for local use only. Redis and model endpoints should not be exposed publicly.
+The root `Dockerfile` builds the Spring Boot application as a non-root container. `compose.yaml` provides a `live` stack with the app, Keycloak `26.4.1`, Redis `7.4.2-alpine`, Prometheus `3.6.0`, and Grafana `12.2.0`; the optional `ollama` profile adds Ollama `0.40.22` for local inference. Redis, model, and monitoring data use named volumes. Compose and the Helm chart import the development-only realm from `src/main/resources/keycloak/iam-live-realm.json` and its checked-in chart copy. Keycloak runs in development mode for local use only. Redis and model endpoints should not be exposed publicly.
 
-Set `IAM_VELOCITY_HMAC_SECRET`, `KEYCLOAK_ADMIN_USERNAME`, and `KEYCLOAK_ADMIN_PASSWORD` before starting Compose. The complete service instructions, including running Spring Boot on Windows, are in [Live local profile](#live-local-profile). These local endpoint differences are needed because the realm issues tokens with the Docker-network issuer while the host reaches Keycloak through its published port.
+Set `IAM_VELOCITY_HMAC_SECRET`, `KEYCLOAK_ADMIN_USERNAME`, and `KEYCLOAK_ADMIN_PASSWORD` before starting Compose. The complete service instructions, including running Spring Boot on Windows, are in [Live local profile](#live-local-profile). Compose uses Keycloak's published loopback URL as the token issuer so host-side Authorization Code + PKCE clients can follow login forms; the app uses the Docker-network JWK endpoint for signature keys.
 
-The Helm chart is in `helm/iam-ai`. It deploys the app, Keycloak, and Redis as internal Kubernetes services, with optional Ollama inference enabled by default. Configure a hosted compatible provider with `app.ai.baseUrl`, `app.ai.chatCompletionsPath`, and `app.ai.model`; set `ollama.enabled=false` to omit the local model server. For bearer authentication, create a Secret with the API key and set `app.ai.apiKeySecretName` and `app.ai.apiKeySecretKey`. Create the other required Secrets before installing: the app secret must contain `IAM_VELOCITY_HMAC_SECRET`, and the Keycloak admin secret must contain `username` and `password`. The chart's Keycloak uses `start-dev` and is a development example, not a production Keycloak deployment; production use requires an external database, TLS/hostname configuration, secret management, and appropriately hardened service policies. Ollama model weights are persisted on a PVC; pull the desired model into the Ollama pod after installation.
+The Helm chart is in `helm/iam-ai`. It deploys the app, Keycloak, and Redis as internal Kubernetes services, with optional Ollama inference enabled by default. Configure a hosted compatible provider with `app.ai.baseUrl`, `app.ai.chatCompletionsPath`, and `app.ai.model`; set `ollama.enabled=false` to omit the local model server. For bearer authentication, create a Secret with the API key and set `app.ai.apiKeySecretName` and `app.ai.apiKeySecretKey`. Set `keycloak.hostnameUrl` to the public Keycloak URL for browser-based OIDC, and keep `app.security.issuerUri` aligned with it; the default JWK URL remains the internal Keycloak service URL. Set `app.security.stepUpAcr` and `app.security.stepUpMaxAge` to match the relying-party policy. Create the other required Secrets before installing: the app secret must contain `IAM_VELOCITY_HMAC_SECRET`, and the Keycloak admin secret must contain `username` and `password`. The chart's Keycloak uses `start-dev` and is a development example, not a production Keycloak deployment; production use requires an external database, TLS/hostname configuration, secret management, and appropriately hardened service policies. Ollama model weights are persisted on a PVC; pull the desired model into the Ollama pod after installation.
 
 ## Configuration
 
-`src/main/resources/application.yaml` sets the application name; `application-live.yaml` configures the Keycloak issuer/JWK endpoint, Redis connection, HMAC secret, generic AI endpoint/model/credentials/timeouts, and Prometheus actuator exposure. Activate the live configuration with `SPRING_PROFILES_ACTIVE=live`; `IAM_VELOCITY_HMAC_SECRET` must be at least 32 bytes. The deterministic step-up threshold defaults to `0.75`. Do not commit credentials or production secrets.
+`src/main/resources/application.yaml` sets the application name; `application-live.yaml` configures the Keycloak issuer/JWK endpoint, Redis connection, HMAC secret, generic AI endpoint/model/credentials/timeouts, MFA ACR/freshness policy, and Prometheus actuator exposure. Activate the live configuration with `SPRING_PROFILES_ACTIVE=live`; `IAM_VELOCITY_HMAC_SECRET` must be at least 32 bytes. The deterministic risk threshold defaults to `0.75`; step-up defaults to ACR `gold` with a five-minute `auth_time` freshness limit (`IAM_STEP_UP_ACR`, `IAM_STEP_UP_MAX_AGE`). Do not commit credentials or production secrets.
 
 Example configuration shape (supply real values outside version control):
 
@@ -309,6 +323,9 @@ Example configuration shape (supply real values outside version control):
 iam:
   risk:
     step-up-threshold: 0.75
+  security:
+    step-up-acr: ${IAM_STEP_UP_ACR:gold}
+    step-up-max-age: ${IAM_STEP_UP_MAX_AGE:5m}
   velocity:
     hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
   ai:
@@ -333,7 +350,7 @@ Dockerfile                      Multi-stage, non-root application image
 compose.yaml                    Local live app, Keycloak, Redis, optional Ollama, Prometheus, and Grafana
 monitoring/                     Prometheus scrape config and provisioned Grafana dashboard
 docs/images/                    README dashboard screenshot
-scripts/                        Cross-platform live IAM scenario simulator
+scripts/                        Cross-platform IAM scenario and MFA step-up verifiers
 helm/iam-ai/                    Internal-service Kubernetes Helm chart
 src/main/java/com/adapter/ai/oauth/
   OauthApplication.java
@@ -341,7 +358,7 @@ src/main/java/com/adapter/ai/oauth/
     governance/                  Policy review gate and interfaces
     redis/                       Redis script configuration and velocity store
     risk/                        Demo/live risk APIs, Redis signals, configurable AI advisory, metrics, decision agent
-    security/                    Tenant claim and Keycloak authority mapping
+    security/                    Tenant claims, Keycloak authority mapping, and ACR freshness policy
 src/main/resources/
   application.yaml
   application-live.yaml          Keycloak, Redis, configurable AI, and Prometheus actuator configuration
@@ -351,7 +368,7 @@ src/test/java/com/adapter/ai/oauth/
   iam/governance/                Policy-review tests
   iam/redis/                     Redis integration and input-validation tests
   iam/risk/                      Risk authorization tests
-  iam/security/                  Keycloak JWT integration tests
+  iam/security/                  Keycloak JWT, MFA realm, ACR policy, and challenge-handler tests
 src/test/resources/
   iam-test-realm.json            Isolated Keycloak test realm and accounts
 ```
@@ -364,7 +381,7 @@ This codebase demonstrates selected IAM building blocks; it is not a complete IA
 - Automatic Keycloak login-event listeners or a Kafka telemetry ingestion pipeline; a trusted upstream collector must post events to the live telemetry API.
 - A production ML model, model monitoring, model-drift controls, or durable audit. The deterministic risk gate is wired to this sample application's protected API routes, but not to Keycloak's own password/token endpoints.
 - Automatic Keycloak session revocation, OAuth client throttling/credential rotation, Keycloak MFA-push cancellation, external source-IP rate limiting, or alert delivery; these require dedicated Keycloak, proxy, workload, or notification adapters.
-- Production Keycloak provisioning, secrets rotation, Kubernetes realm import, or production-ready Helm wiring for the `live` profile.
+- Production Keycloak provisioning, secrets rotation, or production-ready Helm wiring for the `live` profile; the chart's realm import and development credentials are for the isolated sample only.
 - Durable audit history, access-review workflows, policy persistence, or a production policy linter/OPA/Cedar integration.
 - A prompt pipeline, retrieval system, policy-diff generation, or human approval user interface.
 

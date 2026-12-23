@@ -45,4 +45,8 @@ public class IamRiskMetrics {
     public void recordAuthorizationDenial() {
         registry.counter("iam_authorization_denials").increment();
     }
+
+    public void recordStepUpChallenge() {
+        registry.counter("iam_step_up_challenges").increment();
+    }
 }

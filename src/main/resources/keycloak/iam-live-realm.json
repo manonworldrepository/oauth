@@ -2,15 +2,153 @@
   "realm": "iam-live",
   "enabled": true,
   "sslRequired": "none",
+  "browserFlow": "iam-browser-step-up",
+  "accessTokenLifespan": 300,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "attributes": {
+    "acr.loa.map": "{\"basic\":1,\"gold\":2}"
+  },
+  "authenticationFlows": [
+    {
+      "alias": "iam-browser-step-up",
+      "description": "Password login with an on-demand TOTP step-up level",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "",
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "flowAlias": "iam-step-up-forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "iam-step-up-forms",
+      "description": "Conditional password and TOTP levels",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "",
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "flowAlias": "iam-step-up-level-1",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "",
+          "authenticatorFlow": true,
+          "autheticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "flowAlias": "iam-step-up-level-2",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "iam-step-up-level-1",
+      "description": "Password authentication for ACR basic",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "authenticatorConfig": "iam-loa-1-condition",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "iam-step-up-level-2",
+      "description": "TOTP step-up for ACR gold",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "authenticatorConfig": "iam-loa-2-condition",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "autheticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "iam-loa-1-condition",
+      "config": {
+        "loa-condition-level": "1",
+        "loa-max-age": "86400"
+      }
+    },
+    {
+      "alias": "iam-loa-2-condition",
+      "config": {
+        "loa-condition-level": "2",
+        "loa-max-age": "300"
+      }
+    }
+  ],
   "clients": [
     {
       "clientId": "iam-local-client",
       "enabled": true,
       "publicClient": true,
       "directAccessGrantsEnabled": true,
-      "standardFlowEnabled": false,
+      "standardFlowEnabled": true,
       "protocol": "openid-connect",
       "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://127.0.0.1:8765/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "protocolMappers": [
         {
           "name": "tenant-id",
@@ -24,6 +162,31 @@
             "id.token.claim": "true",
             "access.token.claim": "true",
             "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "acr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-acr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "auth_time",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.session.note": "AUTH_TIME",
+            "claim.name": "auth_time",
+            "jsonType.label": "long",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
           }
         }
       ]
@@ -59,6 +222,19 @@
         { "type": "password", "value": "telemetry-local-password", "temporary": false }
       ],
       "realmRoles": ["iam-telemetry-writer"]
+    },
+    {
+      "username": "stepup-user",
+      "firstName": "Step Up",
+      "lastName": "User",
+      "email": "stepup-user@localhost.test",
+      "enabled": true,
+      "attributes": { "tenant_id": ["local"] },
+      "credentials": [
+        { "type": "password", "value": "stepup-local-password", "temporary": false }
+      ],
+      "requiredActions": ["CONFIGURE_TOTP"],
+      "realmRoles": ["iam-user"]
     }
   ]
 }

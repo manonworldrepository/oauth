@@ -15,9 +15,16 @@ import com.adapter.ai.oauth.iam.risk.remediation.mfafatigue.MfaFatigueRemediatio
 import com.adapter.ai.oauth.iam.risk.remediation.nhi.NhiRunawayRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.privilegeescalation.PrivilegeEscalationRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.sessionhijacking.SessionHijackingRemediationStrategy;
+import com.adapter.ai.oauth.iam.security.StepUpAuthenticationPolicy;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -26,8 +33,9 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 class RiskAwareAuthorizationManagerTest {
 
     private final RiskScoringClient riskScoringClient = mock(RiskScoringClient.class);
+    private final StepUpAuthenticationPolicy stepUpPolicy = stepUpPolicy();
     private final RiskAwareAuthorizationManager authorizationManager =
-            new RiskAwareAuthorizationManager(riskScoringClient, remediationStrategies(), 0.75);
+            new RiskAwareAuthorizationManager(riskScoringClient, remediationStrategies(stepUpPolicy), stepUpPolicy, 0.75);
 
     @Test
     void deniesUnauthenticatedRequestWithoutCallingRiskScorer() {
@@ -53,10 +61,53 @@ class RiskAwareAuthorizationManagerTest {
                 .thenReturn(assessment(0.9, false));
         assertFalse(authorize(withoutMfa, "/sensitive").isGranted());
 
-        Authentication withMfa = authenticated("AMR_MFA");
+        Authentication withMfa = stepUpAuthenticated();
+        assertTrue(withMfa.isAuthenticated());
+        assertTrue(stepUpPolicy.isSatisfied(withMfa));
         when(riskScoringClient.score(same(withMfa), any()))
                 .thenReturn(assessment(0.2, true));
         assertTrue(authorize(withMfa, "/sensitive").isGranted());
+    }
+
+    @Test
+    void marksHighRiskDenialsForAnInteractiveStepUpChallenge() {
+        Authentication authentication = authenticated();
+        when(riskScoringClient.score(same(authentication), any()))
+                .thenReturn(assessment(0.9, false));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/protected/check");
+
+        AuthorizationDecision decision = authorizationManager.authorize(
+                () -> authentication,
+                new RequestAuthorizationContext(request));
+
+        assertFalse(decision.isGranted());
+        assertTrue(Boolean.TRUE.equals(request.getAttribute("iam.step-up.required")));
+    }
+
+    @Test
+    void hardDenialsTakePrecedenceOverStepUpRegardlessOfStrategyOrder() {
+        Authentication authentication = authenticated();
+        RiskAwareAuthorizationManager manager = new RiskAwareAuthorizationManager(
+                riskScoringClient,
+                List.of(
+                        new SessionHijackingRemediationStrategy(stepUpPolicy),
+                        new CredentialStuffingRemediationStrategy()),
+                stepUpPolicy,
+                0.75);
+        when(riskScoringClient.score(same(authentication), any()))
+                .thenReturn(assessment(
+                        0.95,
+                        true,
+                        RiskDecision.Threat.SESSION_HIJACKING,
+                        RiskDecision.Threat.CREDENTIAL_STUFFING));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/protected/check");
+
+        AuthorizationDecision decision = manager.authorize(
+                () -> authentication,
+                new RequestAuthorizationContext(request));
+
+        assertFalse(decision.isGranted());
+        assertFalse(Boolean.TRUE.equals(request.getAttribute(StepUpAuthenticationPolicy.REQUEST_ATTRIBUTE)));
     }
 
     @Test
@@ -72,7 +123,7 @@ class RiskAwareAuthorizationManagerTest {
 
     @Test
     void credentialStuffingAndRunawayWorkloadsAreBlockedEvenWithMfa() {
-        Authentication authentication = authenticated("AMR_MFA");
+        Authentication authentication = stepUpAuthenticated();
         when(riskScoringClient.score(same(authentication), any()))
                 .thenReturn(assessment(0.92, true, RiskDecision.Threat.CREDENTIAL_STUFFING));
         assertFalse(authorize(authentication, "/api/profile").isGranted());
@@ -89,7 +140,7 @@ class RiskAwareAuthorizationManagerTest {
                 .thenReturn(assessment(0.96, true, RiskDecision.Threat.SESSION_HIJACKING));
         assertFalse(authorize(withoutMfa, "/api/profile").isGranted());
 
-        Authentication withMfa = authenticated("AMR_MFA");
+        Authentication withMfa = stepUpAuthenticated();
         when(riskScoringClient.score(same(withMfa), any()))
                 .thenReturn(assessment(0.96, true, RiskDecision.Threat.SESSION_HIJACKING));
         assertTrue(authorize(withMfa, "/api/profile").isGranted());
@@ -97,7 +148,7 @@ class RiskAwareAuthorizationManagerTest {
 
     @Test
     void privilegeEscalationHoldsPrivilegedRequestsEvenAfterMfa() {
-        Authentication withMfa = authenticated("AMR_MFA");
+        Authentication withMfa = stepUpAuthenticated();
         when(riskScoringClient.score(same(withMfa), any()))
                 .thenReturn(assessment(0.95, true, RiskDecision.Threat.PRIVILEGE_ESCALATION));
 
@@ -112,7 +163,7 @@ class RiskAwareAuthorizationManagerTest {
                 .thenReturn(assessment(0.95, true, RiskDecision.Threat.MFA_FATIGUE));
         assertFalse(authorize(pushMfa, "/api/profile").isGranted());
 
-        Authentication alternateFactor = authenticated("AMR_ALTERNATE_FACTOR");
+        Authentication alternateFactor = stepUpAuthenticated();
         when(riskScoringClient.score(same(alternateFactor), any()))
                 .thenReturn(assessment(0.95, true, RiskDecision.Threat.MFA_FATIGUE));
         assertTrue(authorize(alternateFactor, "/api/profile").isGranted());
@@ -143,16 +194,40 @@ class RiskAwareAuthorizationManagerTest {
         return new RiskAssessment(score, stepUpRequired, "test-signal", "model-1", "features-1");
     }
 
-    private static RiskAssessment assessment(double score, boolean stepUpRequired, RiskDecision.Threat threat) {
-        return new RiskAssessment(score, stepUpRequired, "test-signal", "model-1", "features-1", java.util.List.of(threat));
+    private static RiskAssessment assessment(
+            double score,
+            boolean stepUpRequired,
+            RiskDecision.Threat... threats) {
+        return new RiskAssessment(
+                score,
+                stepUpRequired,
+                "test-signal",
+                "model-1",
+                "features-1",
+                List.of(threats));
     }
 
-    private static java.util.List<RiskRemediationStrategy> remediationStrategies() {
+    private static Authentication stepUpAuthenticated() {
+        Jwt jwt = Jwt.withTokenValue("test-token")
+                .header("alg", "RS256")
+                .subject("user")
+                .claim("acr", "gold")
+                .claim("auth_time", Instant.now())
+                .build();
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+    }
+
+    private static StepUpAuthenticationPolicy stepUpPolicy() {
+        return new StepUpAuthenticationPolicy("gold", Duration.ofMinutes(5), Clock.systemUTC());
+    }
+
+    private static java.util.List<RiskRemediationStrategy> remediationStrategies(
+            StepUpAuthenticationPolicy stepUpPolicy) {
         return java.util.List.of(
                 new CredentialStuffingRemediationStrategy(),
-                new SessionHijackingRemediationStrategy(),
+                new SessionHijackingRemediationStrategy(stepUpPolicy),
                 new NhiRunawayRemediationStrategy(),
                 new PrivilegeEscalationRemediationStrategy(),
-                new MfaFatigueRemediationStrategy());
+                new MfaFatigueRemediationStrategy(stepUpPolicy));
     }
 }

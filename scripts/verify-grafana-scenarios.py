@@ -150,6 +150,9 @@ def run():
             telemetry_expression = panel_expression(
                 dashboard, "Telemetry event rate by type", "iam_telemetry_events_total"
             )
+            step_up_expression = panel_expression(
+                dashboard, "MFA step-up challenges", "iam_step_up_challenges_total"
+            )
 
             finding_results = query_dashboard_datasource(
                 args.grafana_url,
@@ -163,7 +166,18 @@ def run():
                 args.username,
                 args.password,
             )
+            step_up_results = query_dashboard_datasource(
+                args.grafana_url,
+                step_up_expression,
+                args.username,
+                args.password,
+            )
             findings = metric_values(finding_results, "threat")
+            step_up_challenges = sum(
+                float(result.get("value", [None, 0])[1])
+                for result in step_up_results
+                if len(result.get("value", [])) > 1
+            )
             events = set()
             for result in telemetry_results:
                 metric = result.get("metric", {})
@@ -178,7 +192,7 @@ def run():
                 if findings.get(threat, 0.0) <= 0.0
             }
             missing_events = EXPECTED_EVENT_TYPES - events
-            if not missing_threats and not missing_events:
+            if not missing_threats and not missing_events and step_up_challenges > 0:
                 print(
                     json.dumps(
                         {
@@ -188,15 +202,17 @@ def run():
                                 for threat in sorted(EXPECTED_THREATS)
                             },
                             "acceptedEventTypes": sorted(events),
+                            "mfaStepUpChallenges": step_up_challenges,
                             "verifiedThrough": "Grafana Prometheus datasource",
                         },
                         indent=2,
                     )
                 )
                 return
-            last_error = "Missing threat data: {}; missing accepted event types: {}".format(
+            last_error = "Missing threat data: {}; missing accepted event types: {}; MFA step-up challenges: {}".format(
                 ", ".join(sorted(missing_threats)) or "none",
                 ", ".join(sorted(missing_events)) or "none",
+                step_up_challenges,
             )
         except (VerificationError, AttributeError, TypeError, ValueError) as error:
             last_error = str(error)

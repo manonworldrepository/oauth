@@ -7,7 +7,9 @@ services:
     environment:
       IAM_VELOCITY_HMAC_SECRET: ${IAM_VELOCITY_HMAC_SECRET:?Set IAM_VELOCITY_HMAC_SECRET to a random secret of at least 32 bytes}
       IAM_RISK_STEP_UP_THRESHOLD: ${IAM_RISK_STEP_UP_THRESHOLD:-0.75}
-      IAM_OIDC_ISSUER_URI: http://keycloak:8080/realms/iam-live
+      IAM_STEP_UP_ACR: ${IAM_STEP_UP_ACR:-gold}
+      IAM_STEP_UP_MAX_AGE: ${IAM_STEP_UP_MAX_AGE:-5m}
+      IAM_OIDC_ISSUER_URI: ${IAM_OIDC_ISSUER_URI:-http://127.0.0.1:8081/realms/iam-live}
       IAM_OIDC_JWK_SET_URI: http://keycloak:8080/realms/iam-live/protocol/openid-connect/certs
       IAM_AI_BASE_URL: ${IAM_AI_BASE_URL:-http://ollama:11434}
       IAM_AI_CHAT_COMPLETIONS_PATH: ${IAM_AI_CHAT_COMPLETIONS_PATH:-/v1/chat/completions}
@@ -33,7 +35,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
-      KC_HOSTNAME: http://keycloak:8080
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME_URL:-http://127.0.0.1:8081}
     volumes:
       - ./src/main/resources/keycloak/iam-live-realm.json:/opt/keycloak/data/import/iam-live-realm.json:ro
     ports:

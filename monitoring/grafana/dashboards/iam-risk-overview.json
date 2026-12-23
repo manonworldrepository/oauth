@@ -98,6 +98,16 @@
       "targets": [{ "expr": "up{job=\"iam-app\"}", "refId": "A" }],
       "title": "IAM app scrape health (1 = up)",
       "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 20 },
+      "id": 9,
+      "options": { "colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "showPercentChange": false, "textMode": "auto" },
+      "targets": [{ "expr": "sum(increase(iam_step_up_challenges_total[5m])) or vector(0)", "refId": "A" }],
+      "title": "MFA step-up challenges · 5m",
+      "type": "stat"
     }
   ],
   "refresh": "5s",

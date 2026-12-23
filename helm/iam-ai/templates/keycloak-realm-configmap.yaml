@@ -1,0 +1,12 @@
+{{- if and .Values.keycloak.enabled .Values.keycloak.realmImportEnabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "iam-ai.fullname" . }}-keycloak-realm
+  labels:
+    {{- include "iam-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+data:
+  iam-live-realm.json: |-
+{{ .Files.Get "files/iam-live-realm.json" | indent 4 }}
+{{- end }}

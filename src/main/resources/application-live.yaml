@@ -20,6 +20,9 @@ management:
       show-details: never
 
 iam:
+  security:
+    step-up-acr: ${IAM_STEP_UP_ACR:gold}
+    step-up-max-age: ${IAM_STEP_UP_MAX_AGE:5m}
   velocity:
     hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
   ai:

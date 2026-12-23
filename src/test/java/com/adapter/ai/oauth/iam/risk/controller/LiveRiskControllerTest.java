@@ -24,6 +24,7 @@ import com.adapter.ai.oauth.iam.risk.remediation.mfafatigue.MfaFatigueRemediatio
 import com.adapter.ai.oauth.iam.risk.remediation.nhi.NhiRunawayRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.privilegeescalation.PrivilegeEscalationRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.sessionhijacking.SessionHijackingRemediationStrategy;
+import com.adapter.ai.oauth.iam.security.StepUpAuthenticationPolicy;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -37,12 +38,14 @@ class LiveRiskControllerTest {
     private final RiskSignalsProvider signalsProvider = mock(RiskSignalsProvider.class);
     private final IamRiskDecisionAgent decisionAgent = mock(IamRiskDecisionAgent.class);
     private final RiskAdvisor riskAdvisor = mock(RiskAdvisor.class);
+    private final StepUpAuthenticationPolicy stepUpPolicy =
+            new StepUpAuthenticationPolicy("gold", java.time.Duration.ofMinutes(5), java.time.Clock.systemUTC());
     private final RiskRemediationPlanner remediationPlanner = new RiskRemediationPlanner(List.of(
             new CredentialStuffingRemediationStrategy(),
-            new SessionHijackingRemediationStrategy(),
+            new SessionHijackingRemediationStrategy(stepUpPolicy),
             new NhiRunawayRemediationStrategy(),
             new PrivilegeEscalationRemediationStrategy(),
-            new MfaFatigueRemediationStrategy()));
+            new MfaFatigueRemediationStrategy(stepUpPolicy)));
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final LiveRiskController controller = new LiveRiskController(
             eventService,

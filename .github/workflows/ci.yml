@@ -87,6 +87,9 @@ jobs:
           sleep 6
           python3 scripts/simulate-security-scenarios.py --source-id "$source_id"
 
+      - name: Verify Keycloak TOTP step-up end to end
+        run: python3 scripts/verify-keycloak-step-up.py
+
       - name: Verify scenario data through Grafana
         run: python3 scripts/verify-grafana-scenarios.py --timeout-seconds 120
 

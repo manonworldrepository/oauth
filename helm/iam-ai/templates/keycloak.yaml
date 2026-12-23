@@ -18,11 +18,24 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: keycloak
     spec:
+      {{- if .Values.keycloak.realmImportEnabled }}
+      volumes:
+        - name: realm-import
+          configMap:
+            name: {{ include "iam-ai.fullname" . }}-keycloak-realm
+      {{- end }}
       containers:
         - name: keycloak
           image: "{{ .Values.keycloak.image.repository }}:{{ .Values.keycloak.image.tag }}"
           imagePullPolicy: {{ .Values.keycloak.image.pullPolicy }}
-          args: ["start-dev"]
+          args: {{ if .Values.keycloak.realmImportEnabled }}["start-dev", "--import-realm"]{{ else }}["start-dev"]{{ end }}
+          {{- if .Values.keycloak.realmImportEnabled }}
+          volumeMounts:
+            - name: realm-import
+              mountPath: /opt/keycloak/data/import/iam-live-realm.json
+              subPath: iam-live-realm.json
+              readOnly: true
+          {{- end }}
           env:
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
@@ -34,6 +47,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.keycloak.adminSecretName | quote }}
                   key: {{ .Values.keycloak.adminPasswordKey | quote }}
+            {{- with .Values.keycloak.hostnameUrl }}
+            - name: KC_HOSTNAME
+              value: {{ . | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

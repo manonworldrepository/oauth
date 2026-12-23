@@ -2,6 +2,7 @@ package com.adapter.ai.oauth.iam.risk;
 
 import com.adapter.ai.oauth.iam.risk.remediation.RiskRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.privilegeescalation.PrivilegeEscalationRemediationStrategy;
+import com.adapter.ai.oauth.iam.security.StepUpAuthenticationPolicy;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -21,10 +22,12 @@ public class RiskAwareAuthorizationManager implements AuthorizationManager<Reque
     private final RiskScoringClient riskScoringClient;
     private final double stepUpThreshold;
     private final List<RiskRemediationStrategy> remediationStrategies;
+    private final StepUpAuthenticationPolicy stepUpPolicy;
 
     public RiskAwareAuthorizationManager(
             RiskScoringClient riskScoringClient,
             List<RiskRemediationStrategy> remediationStrategies,
+            StepUpAuthenticationPolicy stepUpPolicy,
             @org.springframework.beans.factory.annotation.Value("${iam.risk.step-up-threshold:0.75}")
                     double stepUpThreshold) {
         if (!Double.isFinite(stepUpThreshold) || stepUpThreshold < 0.0 || stepUpThreshold > 1.0) {
@@ -33,6 +36,7 @@ public class RiskAwareAuthorizationManager implements AuthorizationManager<Reque
         this.riskScoringClient = riskScoringClient;
         this.stepUpThreshold = stepUpThreshold;
         this.remediationStrategies = List.copyOf(remediationStrategies);
+        this.stepUpPolicy = stepUpPolicy;
     }
 
     @Override
@@ -59,16 +63,31 @@ public class RiskAwareAuthorizationManager implements AuthorizationManager<Reque
 
         List<RiskDecision.Threat> threats = assessment.threats();
         for (RiskRemediationStrategy strategy : remediationStrategies) {
-            if (threats.contains(strategy.threat()) && !strategy.allows(auth, context)) {
+            if (threats.contains(strategy.threat())
+                    && !strategy.requiresStepUp()
+                    && !strategy.allows(auth, context)) {
                 return new AuthorizationDecision(false);
             }
         }
 
-        boolean hasMfa = auth.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("AMR_MFA")
-                        || authority.getAuthority().equals("AMR_ALTERNATE_FACTOR"));
+        for (RiskRemediationStrategy strategy : remediationStrategies) {
+            if (threats.contains(strategy.threat()) && strategy.requiresStepUp()) {
+                if (!stepUpPolicy.isSatisfied(auth)) {
+                    stepUpPolicy.markRequired(context.getRequest());
+                    return new AuthorizationDecision(false);
+                }
+                if (!strategy.allows(auth, context)) {
+                    return new AuthorizationDecision(false);
+                }
+            }
+        }
+
         boolean requiresStepUp = assessment.stepUpRequired() || assessment.score() >= stepUpThreshold;
-        return new AuthorizationDecision(!requiresStepUp || hasMfa);
+        if (requiresStepUp && !stepUpPolicy.isSatisfied(auth)) {
+            stepUpPolicy.markRequired(context.getRequest());
+            return new AuthorizationDecision(false);
+        }
+        return new AuthorizationDecision(true);
     }
 
     private boolean isProtectedRequest(RequestAuthorizationContext context) {

@@ -14,6 +14,9 @@ import com.adapter.ai.oauth.iam.risk.remediation.mfafatigue.MfaFatigueRemediatio
 import com.adapter.ai.oauth.iam.risk.remediation.nhi.NhiRunawayRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.privilegeescalation.PrivilegeEscalationRemediationStrategy;
 import com.adapter.ai.oauth.iam.risk.remediation.sessionhijacking.SessionHijackingRemediationStrategy;
+import com.adapter.ai.oauth.iam.security.StepUpAuthenticationPolicy;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -69,19 +72,23 @@ class RiskRemediationPlannerTest {
                 () -> new RiskRemediationPlanner(List.of(
                         new CredentialStuffingRemediationStrategy(),
                         new CredentialStuffingRemediationStrategy(),
-                        new SessionHijackingRemediationStrategy(),
+                        new SessionHijackingRemediationStrategy(stepUpPolicy()),
                         new NhiRunawayRemediationStrategy(),
                         new PrivilegeEscalationRemediationStrategy(),
-                        new MfaFatigueRemediationStrategy())));
+                        new MfaFatigueRemediationStrategy(stepUpPolicy()))));
     }
 
     private static List<RiskRemediationStrategy> strategies() {
         return List.of(
                 new CredentialStuffingRemediationStrategy(),
-                new SessionHijackingRemediationStrategy(),
+                new SessionHijackingRemediationStrategy(stepUpPolicy()),
                 new NhiRunawayRemediationStrategy(),
                 new PrivilegeEscalationRemediationStrategy(),
-                new MfaFatigueRemediationStrategy());
+                new MfaFatigueRemediationStrategy(stepUpPolicy()));
+    }
+
+    private static StepUpAuthenticationPolicy stepUpPolicy() {
+        return new StepUpAuthenticationPolicy("gold", Duration.ofMinutes(5), Clock.systemUTC());
     }
 
     private static Finding finding(Threat threat, Recommendation recommendation) {

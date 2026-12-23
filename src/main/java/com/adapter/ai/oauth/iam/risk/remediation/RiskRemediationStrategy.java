@@ -10,5 +10,9 @@ public interface RiskRemediationStrategy {
 
     RiskRemediationPlanner.Action action();
 
+    default boolean requiresStepUp() {
+        return false;
+    }
+
     boolean allows(Authentication authentication, RequestAuthorizationContext context);
 }

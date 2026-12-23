@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.adapter.ai"
-version = "0.0.1-SNAPSHOT"
+version = "2.1.0"
 description = "oauth"
 
 java {
@@ -28,6 +28,7 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
     testImplementation("com.github.dasniko:testcontainers-keycloak:4.4.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
