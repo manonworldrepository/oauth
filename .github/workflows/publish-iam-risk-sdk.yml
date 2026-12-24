@@ -16,7 +16,7 @@ jobs:
   publish:
     name: Test and publish SDK artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -47,7 +47,15 @@ jobs:
         run: bash ./gradlew --no-daemon -p iam-risk-sdk test
 
       - name: Publish SDK modules to GitHub Packages
-        run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publish
+        run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publishAllPublicationsToGitHubPackagesRepository
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload signed SDK modules to Maven Central staging
+        run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publishToMavenCentral
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_CENTRAL_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_CENTRAL_SIGNING_KEY_PASSWORD }}

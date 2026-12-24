@@ -1,8 +1,9 @@
 plugins {
     base
+    id("com.vanniktech.maven.publish") version "0.37.0" apply false
 }
 
-group = "com.adapter.ai"
+group = "io.github.manonworldrepository"
 version = providers.gradleProperty("sdkVersion").orElse("0.1.0-SNAPSHOT").get()
 
 subprojects {
@@ -18,7 +19,6 @@ subprojects {
 
     extensions.configure<JavaPluginExtension> {
         toolchain.languageVersion.set(JavaLanguageVersion.of(25))
-        withSourcesJar()
     }
 
     dependencies {
@@ -43,20 +43,6 @@ subprojects {
                     password = providers.gradleProperty("gpr.key")
                         .orElse(providers.environmentVariable("GITHUB_TOKEN"))
                         .getOrElse("")
-                }
-            }
-        }
-        publications {
-            create<MavenPublication>("mavenJava") {
-                from(components["java"])
-                pom {
-                    name.set("IAM Risk SDK - ${project.name}")
-                    description.set("Reusable Java IAM risk capabilities and optional integrations.")
-                    url.set("https://github.com/manonworldrepository/oauth")
-                    scm {
-                        connection.set("scm:git:https://github.com/manonworldrepository/oauth.git")
-                        url.set("https://github.com/manonworldrepository/oauth")
-                    }
                 }
             }
         }

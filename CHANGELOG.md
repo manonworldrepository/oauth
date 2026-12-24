@@ -2,6 +2,15 @@
 
 Notable changes to this project are documented here.
 
+## [IAM Risk SDK 0.1.1] - 2026-12-24
+
+### Added
+- Configured signed Maven Central publication for the four reusable SDK modules while retaining GitHub Packages as an additional destination.
+- Added the Apache-2.0 license and consumer documentation for plain Java and Spring Boot integrations.
+
+### Changed
+- Aligned SDK coordinates and Java packages with `io.github.manonworldrepository` for publication under the verified namespace.
+
 ## [2.1.3] - 2026-12-23
 
 ### Fixed

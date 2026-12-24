@@ -1,6 +1,6 @@
 # Reusable IAM Risk SDK
 
-This standalone Gradle project extracts reusable IAM risk capabilities from the parent OAuth sample. It is split into optional artifacts so plain Java consumers do not need Spring, Redis, or an AI client.
+This standalone Gradle project extracts reusable IAM risk capabilities from the parent OAuth sample. It is split into optional artifacts so plain Java consumers do not need Spring, Redis, or an AI client. The SDK is licensed under Apache-2.0; see [LICENSE](LICENSE).
 
 For complete, copyable consumer walkthroughs, see [USAGE.md](USAGE.md) for both plain Java and Spring Boot/Spring Security integration.
 
@@ -15,7 +15,7 @@ For complete, copyable consumer walkthroughs, see [USAGE.md](USAGE.md) for both 
 
 AI output is informational only. It never makes allow/deny decisions, changes the deterministic risk score, or mutates roles, policies, groups, sessions, or credentials. Applications remain responsible for event collection, tenant resolution, step-up flows, and final policy enforcement.
 
-## Build, local publication, and GitHub Packages
+## Build and publish
 
 Use the parent repository's Gradle wrapper from `D:\oauth` in PowerShell:
 
@@ -24,11 +24,13 @@ Use the parent repository's Gradle wrapper from `D:\oauth` in PowerShell:
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
 ```
 
-The modules publish locally as `com.adapter.ai:iam-risk-core:0.1.0-SNAPSHOT`, `com.adapter.ai:iam-risk-spring-boot-starter:0.1.0-SNAPSHOT`, `com.adapter.ai:iam-risk-redis:0.1.0-SNAPSHOT`, and `com.adapter.ai:iam-risk-ai:0.1.0-SNAPSHOT`. For local consumer testing, add `mavenLocal()` to its repositories.
+The modules publish locally as `io.github.manonworldrepository:iam-risk-core:0.1.0-SNAPSHOT`, `io.github.manonworldrepository:iam-risk-spring-boot-starter:0.1.0-SNAPSHOT`, `io.github.manonworldrepository:iam-risk-redis:0.1.0-SNAPSHOT`, and `io.github.manonworldrepository:iam-risk-ai:0.1.0-SNAPSHOT`. For local consumer testing, add `mavenLocal()` to its repositories. The SDK is licensed under Apache-2.0; see [LICENSE](LICENSE).
 
-To publish a release, push a tag named `iam-risk-sdk-v<version>` (for example, `iam-risk-sdk-v0.1.0`). The `Publish IAM Risk SDK` GitHub Actions workflow runs the SDK tests, then publishes all four Maven artifacts to `https://maven.pkg.github.com/manonworldrepository/oauth` using the workflow-scoped `GITHUB_TOKEN`; no personal access token or repository secret is required for publishing. The tag suffix sets the Maven artifact version, so `iam-risk-sdk-v0.1.0` publishes version `0.1.0`.
+To publish a release, push a new tag named `iam-risk-sdk-v<version>` (for example, `iam-risk-sdk-v0.1.1`). The `Publish IAM Risk SDK` GitHub Actions workflow runs the SDK tests and publishes all four artifacts to GitHub Packages and uploads signed bundles to Maven Central staging. The tag suffix sets the artifact version. Central Portal namespace `io.github.manonworldrepository` is configured for publication. Previously published GitHub Packages version `0.1.0` uses the old `com.adapter.ai` groupId; new releases use `io.github.manonworldrepository`.
 
-GitHub Packages Maven downloads require authentication, including for public packages. Consumers need a classic personal access token with `read:packages`, supplied through environment variables rather than committed to source. Configure the GitHub Maven repository in the consuming Gradle or Maven build as shown in [USAGE.md](USAGE.md). A newly published package is private by default; change its visibility in the GitHub package settings only if you intend to distribute it publicly. GitHub does not allow a public package to be made private again.
+Before pushing the tag, add these repository Actions secrets: `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (the Central Portal user-token pair), `MAVEN_CENTRAL_SIGNING_KEY` (ASCII-armored GPG private key), and `MAVEN_CENTRAL_SIGNING_KEY_PASSWORD`. Never commit or share the private key or token. The workflow uploads to a staging deployment; review validation and explicitly publish that deployment in Central Portal. Maven Central indexing can take 10–30 minutes after release. These public Central artifacts are consumed by both Maven and Gradle through Maven Central; they are not Gradle plugins and are not published to the Gradle Plugin Portal.
+
+GitHub Packages remains an additional destination. Its Maven downloads require authentication, including for public packages; consumers need a classic personal access token with `read:packages`. A new GitHub package is private by default, and changing it to public is irreversible.
 
 ## Plain Java usage
 
@@ -37,10 +39,11 @@ Only the core artifact is needed:
 ```kotlin
 repositories {
     mavenLocal()
+    mavenCentral()
 }
 
 dependencies {
-    implementation("com.adapter.ai:iam-risk-core:0.1.0-SNAPSHOT")
+    implementation("io.github.manonworldrepository:iam-risk-core:0.1.0-SNAPSHOT")
 }
 ```
 
@@ -59,7 +62,7 @@ Add the starter and provide both application-specific extension beans. The start
 
 ```kotlin
 dependencies {
-    implementation("com.adapter.ai:iam-risk-spring-boot-starter:0.1.0-SNAPSHOT")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.1.0-SNAPSHOT")
 }
 ```
 

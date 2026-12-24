@@ -4,7 +4,7 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
 }
 
-group = "com.adapter.ai"
+group = "io.github.manonworldrepository"
 version = "2.1.3"
 description = "oauth"
 

@@ -1,6 +1,6 @@
 # IAM Risk SDK Usage Examples
 
-This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The release artifacts are published to GitHub Packages; Maven Local remains available for local development. The example uses SDK version `0.1.0` and requires Java 25.
+This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The project is configured to publish to Maven Central, which serves both Maven and Gradle consumers, but no Central release has been published yet. The dependency examples assume the planned first release version `0.1.1` and require Java 25.
 
 For local development, run the following from the repository root to build and publish `0.1.0-SNAPSHOT` artifacts to your local Maven repository:
 
@@ -8,14 +8,7 @@ For local development, run the following from the repository root to build and p
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
 ```
 
-For GitHub Packages, use the repository URL `https://maven.pkg.github.com/manonworldrepository/oauth`. Maven/Gradle downloads require authentication even when the package is public. Create a classic personal access token with `read:packages` and provide it as an environment variable; do not put the token in source control. For example, in PowerShell:
-
-```powershell
-$env:GITHUB_USERNAME = '<your-github-username>'
-$env:GITHUB_TOKEN = '<classic-token-with-read:packages>'
-```
-
-The initial package visibility is private. An owner can change it from the package's GitHub **Package settings**; public visibility is irreversible, so only do this when public distribution is intended.
+Once released to Maven Central, the artifacts will use groupId `io.github.manonworldrepository` and need no extra repository credentials. GitHub Packages is also configured as a secondary destination for the project; if using that repository instead of Maven Central, its Maven downloads require a GitHub token with `read:packages`.
 
 ## Plain Java consumer
 
@@ -23,60 +16,31 @@ The Java-only core has no Spring, Redis, or AI runtime requirement. Add this dep
 
 ```kotlin
 repositories {
-    maven {
-        name = "GitHubPackages"
-        url = uri("https://maven.pkg.github.com/manonworldrepository/oauth")
-        credentials {
-            username = System.getenv("GITHUB_USERNAME")
-            password = System.getenv("GITHUB_TOKEN")
-        }
-    }
     mavenCentral()
 }
 
 dependencies {
-    implementation("com.adapter.ai:iam-risk-core:0.1.0")
+    implementation("io.github.manonworldrepository:iam-risk-core:0.1.1")
 }
 ```
 
-For a Maven consumer, add the GitHub repository and coordinates to `pom.xml`:
+For a Maven consumer, use Maven Central (the default Maven repository) and add the coordinates to `pom.xml`:
 
 ```xml
-<repositories>
-    <repository>
-        <id>github</id>
-        <url>https://maven.pkg.github.com/manonworldrepository/oauth</url>
-    </repository>
-</repositories>
-
 <dependency>
-    <groupId>com.adapter.ai</groupId>
+    <groupId>io.github.manonworldrepository</groupId>
     <artifactId>iam-risk-core</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
 </dependency>
-```
-
-In `~/.m2/settings.xml`, configure credentials using the environment variables above (the server id must match the repository id):
-
-```xml
-<settings>
-    <servers>
-        <server>
-            <id>github</id>
-            <username>${env.GITHUB_USERNAME}</username>
-            <password>${env.GITHUB_TOKEN}</password>
-        </server>
-    </servers>
-</settings>
 ```
 
 Evaluate trusted, already-collected features and inspect the resulting findings and deterministic remediation plan:
 
 ```java
-import com.adapter.ai.iamrisk.core.IamRiskDecisionAgent;
-import com.adapter.ai.iamrisk.core.RiskDecision;
-import com.adapter.ai.iamrisk.core.RiskRemediationPlanner;
-import com.adapter.ai.iamrisk.core.RiskSignals;
+import io.github.manonworldrepository.iamrisk.core.IamRiskDecisionAgent;
+import io.github.manonworldrepository.iamrisk.core.RiskDecision;
+import io.github.manonworldrepository.iamrisk.core.RiskRemediationPlanner;
+import io.github.manonworldrepository.iamrisk.core.RiskSignals;
 import java.util.List;
 
 public class IamRiskExample {
@@ -107,19 +71,11 @@ Add the starter and configure the consumer's identity provider. The dependency e
 
 ```kotlin
 repositories {
-    maven {
-        name = "GitHubPackages"
-        url = uri("https://maven.pkg.github.com/manonworldrepository/oauth")
-        credentials {
-            username = System.getenv("GITHUB_USERNAME")
-            password = System.getenv("GITHUB_TOKEN")
-        }
-    }
     mavenCentral()
 }
 
 dependencies {
-    implementation("com.adapter.ai:iam-risk-spring-boot-starter:0.1.0")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.1.1")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 }
 ```
@@ -145,8 +101,8 @@ Implement the application-owned feature-store boundary with trusted telemetry or
 ```java
 package example.security;
 
-import com.adapter.ai.iamrisk.core.RiskContext;
-import com.adapter.ai.iamrisk.core.RiskSignals;
+import io.github.manonworldrepository.iamrisk.core.RiskContext;
+import io.github.manonworldrepository.iamrisk.core.RiskSignals;
 
 public interface RiskFeatureStore {
     RiskSignals load(RiskContext context);
@@ -158,10 +114,10 @@ Provide the two required SDK extension beans and explicitly attach the manager t
 ```java
 package example.security;
 
-import com.adapter.ai.iamrisk.core.RiskContext;
-import com.adapter.ai.iamrisk.core.RiskSignalsProvider;
-import com.adapter.ai.iamrisk.spring.RiskAwareAuthorizationManager;
-import com.adapter.ai.iamrisk.spring.RiskContextResolver;
+import io.github.manonworldrepository.iamrisk.core.RiskContext;
+import io.github.manonworldrepository.iamrisk.core.RiskSignalsProvider;
+import io.github.manonworldrepository.iamrisk.spring.RiskAwareAuthorizationManager;
+import io.github.manonworldrepository.iamrisk.spring.RiskContextResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -211,7 +167,7 @@ When a decision reaches the configured threshold, the manager allows the request
 
 ## Optional adapters and security boundaries
 
-- Add `com.adapter.ai:iam-risk-redis:0.1.0` only when using the Redis velocity adapter. See the [SDK README's Redis section](README.md#optional-redis-velocity-store) for its HMAC secret, Spring Data Redis setup, and window operations.
-- Add `com.adapter.ai:iam-risk-ai:0.1.0` only when using the OpenAI-compatible advisory client. See the [SDK README's AI section](README.md#optional-ai-advisory) for endpoint configuration and response validation.
+- Add `io.github.manonworldrepository:iam-risk-redis:0.1.1` only when using the Redis velocity adapter. See the [SDK README's Redis section](README.md#optional-redis-velocity-store) for its HMAC secret, Spring Data Redis setup, and window operations.
+- Add `io.github.manonworldrepository:iam-risk-ai:0.1.1` only when using the OpenAI-compatible advisory client. See the [SDK README's AI section](README.md#optional-ai-advisory) for endpoint configuration and response validation.
 - Neither Redis nor an AI provider is required by the core or Spring starter. AI output is advisory and must never override authorization or directly mutate IAM resources.
 - Resolve tenant scope from authenticated, verified identity context. Keep authorization deterministic and audit the consuming application's final decisions.

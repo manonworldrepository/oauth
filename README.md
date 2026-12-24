@@ -356,7 +356,7 @@ monitoring/                     Prometheus scrape config and provisioned Grafana
 docs/images/                    README dashboard screenshot
 scripts/                        Cross-platform IAM scenario and MFA step-up verifiers
 helm/iam-ai/                    Internal-service Kubernetes Helm chart
-src/main/java/com/adapter/ai/oauth/
+src/main/java/io/github/manonworldrepository/oauth/
   OauthApplication.java
   iam/
     governance/                  Policy review gate and interfaces
@@ -368,7 +368,7 @@ src/main/resources/
   application-live.yaml          Keycloak, Redis, configurable AI, and Prometheus actuator configuration
   keycloak/iam-live-realm.json   Local-only imported test realm
   redis/                         Atomic velocity Lua scripts
-src/test/java/com/adapter/ai/oauth/
+src/test/java/io/github/manonworldrepository/oauth/
   iam/governance/                Policy-review tests
   iam/redis/                     Redis integration and input-validation tests
   iam/risk/                      Risk authorization tests
@@ -380,7 +380,7 @@ iam-risk-sdk/                    Standalone reusable Java core, Spring Boot, Red
 
 ## Reusable Java package
 
-The [`iam-risk-sdk`](iam-risk-sdk/README.md) subproject extracts the deterministic risk core and optional Spring Security, Redis velocity, and AI advisory integrations into four independently consumable GitHub Packages Maven artifacts. A tag named `iam-risk-sdk-v<version>` runs the SDK tests and publishes the matching version through GitHub Actions. For consumer walkthroughs, see the [plain Java usage example](iam-risk-sdk/USAGE.md#plain-java-consumer) and the [Spring Boot/Spring Security usage example](iam-risk-sdk/USAGE.md#spring-boot-and-spring-security-consumer); the guide covers GitHub Packages credentials, coordinates, local publication, and security boundaries.
+The [`iam-risk-sdk`](iam-risk-sdk/README.md) subproject extracts the deterministic risk core and optional Spring Security, Redis velocity, and AI advisory integrations into four Java libraries. Release tags publish signed artifacts to Maven Central (usable from both Maven and Gradle) and GitHub Packages. For consumer walkthroughs, see the [plain Java usage example](iam-risk-sdk/USAGE.md#plain-java-consumer) and the [Spring Boot/Spring Security usage example](iam-risk-sdk/USAGE.md#spring-boot-and-spring-security-consumer); the guide covers public coordinates, local publication, release prerequisites, and security boundaries.
 
 ## Scope and production considerations
 
