@@ -46,6 +46,23 @@ jobs:
       - name: Test SDK modules
         run: bash ./gradlew --no-daemon -p iam-risk-sdk test
 
+      - name: Validate GPG signing key format
+        env:
+          SIGNING_KEY: ${{ secrets.MAVEN_CENTRAL_SIGNING_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+
+          key = os.environ.get("SIGNING_KEY", "")
+          if not key.startswith("-----BEGIN PGP PRIVATE KEY BLOCK-----"):
+              raise SystemExit("MAVEN_CENTRAL_SIGNING_KEY is missing the armored private-key header.")
+          if not key.rstrip().endswith("-----END PGP PRIVATE KEY BLOCK-----"):
+              raise SystemExit("MAVEN_CENTRAL_SIGNING_KEY is missing the armored private-key footer.")
+          if "\n" not in key or "\\n" in key:
+              raise SystemExit("MAVEN_CENTRAL_SIGNING_KEY must contain actual line breaks, not literal \\n text.")
+          print("GPG secret is present and multiline armored; key contents are withheld.")
+          PY
+
       - name: Publish SDK modules to GitHub Packages
         run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publishAllPublicationsToGitHubPackagesRepository
         env:
