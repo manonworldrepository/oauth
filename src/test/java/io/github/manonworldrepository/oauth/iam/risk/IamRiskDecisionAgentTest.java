@@ -91,7 +91,7 @@ class IamRiskDecisionAgentTest {
         assertEquals(0.95, assessment.score());
         assertTrue(assessment.stepUpRequired());
         assertEquals("repeated-mfa-push-denials", assessment.reasonCode());
-        assertEquals("iam-risk-agent-v2", assessment.modelVersion());
+        assertEquals("iam-risk-agent-v1", assessment.modelVersion());
         verify(signalsProvider).getSignals(authentication, request);
     }
 

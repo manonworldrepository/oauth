@@ -464,9 +464,9 @@ def post_json(opener, url, payload, token):
     return open_url(opener, request)
 
 
-def protected_request(opener, app_url, token):
+def protected_request(opener, app_url, token, path="/api/protected/check"):
     request = urllib.request.Request(
-        app_url.rstrip("/") + "/api/protected/check",
+        app_url.rstrip("/") + path,
         headers={"Authorization": "Bearer " + token},
     )
     response = open_url(opener, request)
@@ -537,6 +537,22 @@ def run():
         if status != 401 or not challenge or "insufficient_user_authentication" not in challenge:
             raise VerificationError("The basic-ACR request did not receive a step-up challenge")
 
+        manual_status, manual_challenge = protected_request(
+            opener, args.app_url, basic_token, "/api/protected/manual-step-up/check"
+        )
+        if manual_status != 401 or not manual_challenge or "insufficient_user_authentication" not in manual_challenge:
+            raise VerificationError("The manually protected resource did not challenge the basic-ACR token")
+
+        method_status, method_challenge = protected_request(
+            opener, args.app_url, basic_token, "/api/protected/method-step-up/check"
+        )
+        if (
+            method_status != 401
+            or not method_challenge
+            or "insufficient_user_authentication" not in method_challenge
+        ):
+            raise VerificationError("The method-level step-up operation did not challenge the basic-ACR token")
+
         print("Starting gold-ACR step-up authentication.", flush=True)
         gold_token, gold_claims, enrolled_secret = authorization_code(
             opener,
@@ -552,10 +568,23 @@ def run():
         status, _challenge = protected_request(opener, args.app_url, gold_token)
         if status != 200:
             raise VerificationError("The fresh gold-ACR token was not accepted by the protected API")
+        manual_status, _challenge = protected_request(
+            opener, args.app_url, gold_token, "/api/protected/manual-step-up/check"
+        )
+        if manual_status != 200:
+            raise VerificationError("The fresh gold-ACR token was not accepted by the manually protected resource")
+        method_status, _challenge = protected_request(
+            opener, args.app_url, gold_token, "/api/protected/method-step-up/check"
+        )
+        if method_status != 200:
+            raise VerificationError("The fresh gold-ACR token was not accepted by the method-level operation")
 
         if enrolled_secret:
             print("TOTP was enrolled or confirmed for the local step-up user.")
-        print("Verified: basic ACR received a 401 step-up challenge; fresh gold ACR was accepted.")
+        print(
+            "Verified: risk-gated, route-level, and method-level resources challenged basic ACR; "
+            "fresh gold ACR was accepted by all three."
+        )
     finally:
         callback.shutdown()
         callback.server_close()

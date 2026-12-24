@@ -1,6 +1,7 @@
 package io.github.manonworldrepository.oauth.iam.security;
 
 import io.github.manonworldrepository.oauth.iam.risk.IamRiskMetrics;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAuthorizationManager;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,7 +25,8 @@ public class StepUpAccessDeniedHandler implements AccessDeniedHandler {
             HttpServletRequest request,
             HttpServletResponse response,
             AccessDeniedException accessDeniedException) throws IOException, ServletException {
-        if (Boolean.TRUE.equals(request.getAttribute(StepUpAuthenticationPolicy.REQUEST_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(request.getAttribute(StepUpAuthenticationPolicy.REQUEST_ATTRIBUTE))
+                || Boolean.TRUE.equals(request.getAttribute(StepUpAuthorizationManager.REQUEST_ATTRIBUTE))) {
             metrics.recordStepUpChallenge();
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setHeader(

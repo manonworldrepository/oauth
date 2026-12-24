@@ -24,9 +24,9 @@ Use the parent repository's Gradle wrapper from `D:\oauth` in PowerShell:
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
 ```
 
-The latest published release is `0.1.1`. The current source version publishes locally as `0.2.0-SNAPSHOT`; add `mavenLocal()` to a consumer's repositories for local testing. The SDK is licensed under Apache-2.0; see [LICENSE](LICENSE).
+The latest published release is `0.2.0`. The current source version publishes locally as `0.2.0-SNAPSHOT`; add `mavenLocal()` to a consumer's repositories for local testing. The SDK is licensed under Apache-2.0; see [LICENSE](LICENSE).
 
-Release `iam-risk-sdk-v0.1.1` is published in Central Portal under `io.github.manonworldrepository`; all four artifact POMs are publicly resolvable from Maven Central. The manual route- and method-level step-up APIs documented below are in the current source and are not included in that already-published artifact; they require a later SDK release. To publish a release, push a new tag named `iam-risk-sdk-v<version>`. The `Publish IAM Risk SDK` workflow runs tests, publishes all four artifacts to GitHub Packages, and uploads signed bundles to Maven Central staging. Review and publish the staging deployment in Central Portal. Previously published GitHub Packages version `0.1.0` uses the old `com.adapter.ai` groupId; releases from `0.1.1` use `io.github.manonworldrepository`.
+Release `iam-risk-sdk-v0.2.0` is published in Central Portal under `io.github.manonworldrepository`; all four artifact POMs are publicly resolvable from Maven Central. This release includes the manual route- and method-level step-up APIs documented below. To publish a later release, push a new tag named `iam-risk-sdk-v<version>`. The `Publish IAM Risk SDK` workflow runs tests, publishes all four artifacts to GitHub Packages, and uploads signed bundles to Maven Central staging. Review and publish the staging deployment in Central Portal. Previously published GitHub Packages version `0.1.0` uses the old `com.adapter.ai` groupId; releases from `0.1.1` use `io.github.manonworldrepository`.
 
 Before pushing the tag, add these repository Actions secrets: `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (the Central Portal user-token pair), `MAVEN_CENTRAL_SIGNING_KEY` (ASCII-armored GPG private key), and `MAVEN_CENTRAL_SIGNING_KEY_PASSWORD`. Never commit or share the private key or token. The workflow uploads to a staging deployment; review validation and explicitly publish that deployment in Central Portal. Maven Central indexing can take 10–30 minutes after release. These public Central artifacts are consumed by both Maven and Gradle through Maven Central; they are not Gradle plugins and are not published to the Gradle Plugin Portal.
 
@@ -34,7 +34,7 @@ GitHub Packages remains an additional destination. Its Maven downloads require a
 
 ## Plain Java usage
 
-Only the core artifact is needed for the published `0.1.1` release:
+Only the core artifact is needed for the published `0.2.0` release:
 
 ```kotlin
 repositories {
@@ -42,7 +42,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-core:0.1.1")
+    implementation("io.github.manonworldrepository:iam-risk-core:0.2.0")
 }
 ```
 
@@ -57,11 +57,11 @@ The Java agent detects credential stuffing, impossible travel/new network plus d
 
 ## Spring Boot and Spring Security
 
-Add the starter and provide both application-specific extension beans. The stable artifact example uses the published `0.1.1` release. The starter intentionally does not guess the tenant from request parameters or derive telemetry itself:
+Add the starter and provide both application-specific extension beans. The stable artifact example uses the published `0.2.0` release. The starter intentionally does not guess the tenant from request parameters or derive telemetry itself:
 
 ```kotlin
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.1.1")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0")
 }
 ```
 
@@ -76,9 +76,9 @@ iam:
 
 Implement `RiskContextResolver` using verified authentication claims to resolve the tenant and subject, and implement `RiskSignalsProvider` using trusted event/feature data. Then apply the auto-configured `RiskAwareAuthorizationManager` to the sensitive routes in the consuming `SecurityFilterChain`. The manager denies unauthenticated requests, requests requiring step-up without the configured MFA authority, and requests when context resolution or signal retrieval fails. It does not itself redirect to an identity provider for interactive MFA.
 
-## Manual route- and method-level step-up (current source; next SDK release)
+## Manual route- and method-level step-up (published in SDK 0.2.0)
 
-For the newly added API, publish the current source to Maven Local and use `0.2.0-SNAPSHOT` until its release is available:
+The route and method APIs are included in the published `0.2.0` artifact; the dependency example below uses that release. To test newer, unreleased source locally, publish the current SDK to Maven Local and replace the dependency version with `0.2.0-SNAPSHOT`:
 
 ```powershell
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
@@ -91,7 +91,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0-SNAPSHOT")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0")
 }
 ```
 

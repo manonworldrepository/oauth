@@ -1,4 +1,6 @@
 spring:
+  autoconfigure:
+    exclude: io.github.manonworldrepository.iamrisk.redis.IamRiskRedisAutoConfiguration
   security:
     oauth2:
       resourceserver:
@@ -23,12 +25,12 @@ iam:
   security:
     step-up-acr: ${IAM_STEP_UP_ACR:gold}
     step-up-max-age: ${IAM_STEP_UP_MAX_AGE:5m}
-  velocity:
-    hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
+  risk:
+    redis:
+      hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
   ai:
     base-url: ${IAM_AI_BASE_URL:http://localhost:11434}
     chat-completions-path: ${IAM_AI_CHAT_COMPLETIONS_PATH:/v1/chat/completions}
     model: ${IAM_AI_MODEL:qwen2.5:0.5b}
     api-key: ${IAM_AI_API_KEY:}
-    connect-timeout: ${IAM_AI_CONNECT_TIMEOUT:2s}
     read-timeout: ${IAM_AI_READ_TIMEOUT:8s}

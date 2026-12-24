@@ -1,6 +1,6 @@
 package io.github.manonworldrepository.oauth.iam.risk.telemetry;
 
-import io.github.manonworldrepository.oauth.iam.redis.RedisVelocityStore;
+import io.github.manonworldrepository.iamrisk.redis.RedisVelocityStore;
 import io.github.manonworldrepository.oauth.iam.risk.RiskTelemetryEvent;
 import java.util.List;
 import java.util.Map;

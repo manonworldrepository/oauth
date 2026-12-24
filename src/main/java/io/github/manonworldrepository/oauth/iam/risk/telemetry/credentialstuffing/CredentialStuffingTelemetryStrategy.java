@@ -1,6 +1,6 @@
 package io.github.manonworldrepository.oauth.iam.risk.telemetry.credentialstuffing;
 
-import io.github.manonworldrepository.oauth.iam.redis.RedisVelocityStore;
+import io.github.manonworldrepository.iamrisk.redis.RedisVelocityStore;
 import io.github.manonworldrepository.oauth.iam.risk.RiskMetric;
 import io.github.manonworldrepository.oauth.iam.risk.RiskTelemetryEvent;
 import io.github.manonworldrepository.oauth.iam.risk.telemetry.MetricRiskTelemetryStrategy;

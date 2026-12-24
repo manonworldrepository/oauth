@@ -1,11 +1,12 @@
 package io.github.manonworldrepository.oauth.iam.risk;
 
+import io.github.manonworldrepository.iamrisk.redis.RedisVelocityStore;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.manonworldrepository.oauth.iam.redis.RedisVelocityStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

@@ -1,6 +1,6 @@
 package io.github.manonworldrepository.oauth.iam.risk;
 
-import io.github.manonworldrepository.oauth.iam.redis.RedisVelocityStore;
+import io.github.manonworldrepository.iamrisk.redis.RedisVelocityStore;
 import io.github.manonworldrepository.oauth.iam.security.IamTenant;
 import java.time.Clock;
 import jakarta.servlet.http.HttpServletRequest;

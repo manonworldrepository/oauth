@@ -5,23 +5,18 @@ import io.github.manonworldrepository.oauth.iam.risk.RiskAwareAuthorizationManag
 import io.github.manonworldrepository.oauth.iam.security.KeycloakJwtAuthenticationConverter;
 import io.github.manonworldrepository.oauth.iam.security.StepUpAccessDeniedHandler;
 import io.github.manonworldrepository.oauth.iam.security.StepUpAuthenticationPolicy;
-import java.net.http.HttpClient;
-import java.time.Clock;
-import java.time.Duration;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAuthenticationEvaluator;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAuthorizationManager;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClient;
 
 @Configuration
 @Profile("live")
@@ -33,19 +28,8 @@ public class LiveIamConfiguration {
     }
 
     @Bean
-    public RestClient aiProviderRestClient(
-            @Value("${iam.ai.base-url:http://localhost:11434}") String baseUrl,
-            @Value("${iam.ai.api-key:}") String apiKey,
-            @Value("${iam.ai.connect-timeout:2s}") Duration connectTimeout,
-            @Value("${iam.ai.read-timeout:8s}") Duration readTimeout) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(readTimeout);
-        RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory);
-        if (StringUtils.hasText(apiKey)) {
-            builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey.trim());
-        }
-        return builder.build();
+    public StepUpAuthenticationEvaluator stepUpAuthenticationEvaluator(StepUpAuthenticationPolicy stepUpPolicy) {
+        return (authentication, request) -> stepUpPolicy.isSatisfied(authentication);
     }
 
     @Bean
@@ -53,6 +37,7 @@ public class LiveIamConfiguration {
             HttpSecurity http,
             IamRiskMetrics metrics,
             RiskAwareAuthorizationManager riskAuthorizationManager,
+            StepUpAuthorizationManager stepUpAuthorizationManager,
             StepUpAuthenticationPolicy stepUpPolicy) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = (request, response, exception) -> {
             metrics.recordAuthenticationFailure();
@@ -66,6 +51,10 @@ public class LiveIamConfiguration {
                         .hasAuthority("ROLE_iam-telemetry-writer")
                         .requestMatchers(HttpMethod.GET, "/api/risk/advisory")
                         .authenticated()
+                        .requestMatchers("/api/protected/method-step-up/**")
+                        .authenticated()
+                        .requestMatchers("/api/protected/manual-step-up/**")
+                        .access(stepUpAuthorizationManager)
                         .requestMatchers("/api/**").access(riskAuthorizationManager)
                         .anyRequest()
                         .denyAll())

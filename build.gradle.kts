@@ -23,6 +23,10 @@ repositories {
 }
 
 dependencies {
+    implementation("io.github.manonworldrepository:iam-risk-core:0.2.0")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0")
+    implementation("io.github.manonworldrepository:iam-risk-redis:0.2.0")
+    implementation("io.github.manonworldrepository:iam-risk-ai:0.2.0")
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-actuator")

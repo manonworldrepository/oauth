@@ -1,6 +1,6 @@
 # IAM Risk SDK Usage Examples
 
-This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The `0.1.1` release is reported as published in Central Portal and is the current stable coordinate; the manual route- and method-level step-up APIs are in the current source and are not included in `0.1.1`. Examples for those APIs use `0.2.0-SNAPSHOT` from Maven Local until a later release is published. The SDK requires Java 25.
+This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The `0.2.0` release is published in Central Portal and is the current stable coordinate; it includes the manual route- and method-level step-up APIs. The SDK requires Java 25.
 
 For local development, run the following from the repository root to build and publish current source as `0.2.0-SNAPSHOT` artifacts to your local Maven repository:
 
@@ -8,7 +8,7 @@ For local development, run the following from the repository root to build and p
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
 ```
 
-The Central Portal deployment for `0.1.1` is published under groupId `io.github.manonworldrepository`. All four release POM URLs returned HTTP 200 from Maven Central on 2026-12-24. GitHub Packages is also configured as a secondary destination; its Maven downloads require a GitHub token with `read:packages`.
+The Central Portal deployment for `0.2.0` is published under groupId `io.github.manonworldrepository`. All four release POMs are publicly resolvable from Maven Central. GitHub Packages is also configured as a secondary destination; its Maven downloads require a GitHub token with `read:packages`.
 
 ## Plain Java consumer
 
@@ -20,7 +20,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-core:0.1.1")
+    implementation("io.github.manonworldrepository:iam-risk-core:0.2.0")
 }
 ```
 
@@ -30,7 +30,7 @@ For a Maven consumer, use Maven Central (the default Maven repository) and add t
 <dependency>
     <groupId>io.github.manonworldrepository</groupId>
     <artifactId>iam-risk-core</artifactId>
-    <version>0.1.1</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
@@ -75,7 +75,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.1.1")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 }
 ```
@@ -167,7 +167,7 @@ When a decision reaches the configured threshold, the manager allows the request
 
 ## Manual step-up
 
-The manual route-level and method-level APIs are in the current source and require `0.2.0-SNAPSHOT`; they are not part of the published `0.1.1` artifacts yet. Publish the current SDK source to Maven Local using the command above, and use that snapshot in the consumer while developing:
+The manual route-level and method-level APIs are available in the published `0.2.0` artifacts; the dependency example below uses that release. To test changes newer than the release, publish the current SDK source to Maven Local using the command above and change the dependency version to `0.2.0-SNAPSHOT` while developing:
 
 ```kotlin
 repositories {
@@ -176,7 +176,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0-SNAPSHOT")
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0")
 }
 ```
 
@@ -277,7 +277,7 @@ The starter does not configure Keycloak or another identity provider. Configure 
 
 ## Optional adapters and security boundaries
 
-- Add `io.github.manonworldrepository:iam-risk-redis:0.1.1` only when using the Redis velocity adapter. See the [SDK README's Redis section](README.md#optional-redis-velocity-store) for its HMAC secret, Spring Data Redis setup, and window operations.
-- Add `io.github.manonworldrepository:iam-risk-ai:0.1.1` only when using the OpenAI-compatible advisory client. See the [SDK README's AI section](README.md#optional-ai-advisory) for endpoint configuration and response validation.
+- Add `io.github.manonworldrepository:iam-risk-redis:0.2.0` only when using the Redis velocity adapter. See the [SDK README's Redis section](README.md#optional-redis-velocity-store) for its HMAC secret, Spring Data Redis setup, and window operations.
+- Add `io.github.manonworldrepository:iam-risk-ai:0.2.0` only when using the OpenAI-compatible advisory client. See the [SDK README's AI section](README.md#optional-ai-advisory) for endpoint configuration and response validation.
 - Neither Redis nor an AI provider is required by the core or Spring starter. AI output is advisory and must never override authorization or directly mutate IAM resources.
 - Resolve tenant scope from authenticated, verified identity context. Keep authorization deterministic and audit the consuming application's final decisions.

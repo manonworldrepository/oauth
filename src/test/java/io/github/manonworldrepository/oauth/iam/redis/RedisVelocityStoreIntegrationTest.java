@@ -1,5 +1,7 @@
 package io.github.manonworldrepository.oauth.iam.redis;
 
+import io.github.manonworldrepository.iamrisk.redis.RedisVelocityStore;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -39,7 +41,9 @@ class RedisVelocityStoreIntegrationTest {
         StringRedisTemplate redis = new StringRedisTemplate(connectionFactory);
         redis.afterPropertiesSet();
         velocityStore = new RedisVelocityStore(
-                redis, loadScript("redis/dedup_and_window.lua", List.class), loadScript("redis/count_window.lua", Long.class),
+                redis,
+                loadScript("iam-risk/redis/dedup-and-window.lua", List.class),
+                loadScript("iam-risk/redis/count-window.lua", Long.class),
                 "integration-test-hmac-secret-32-bytes");
     }
 

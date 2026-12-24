@@ -16,6 +16,7 @@ AI is treated as an advisory signal, not as the authority that grants access. To
 - [Local risk demo](#local-risk-demo)
 - [Live local profile](#live-local-profile)
 - [End-to-end MFA step-up](#end-to-end-mfa-step-up)
+- [Manual route-level step-up](#manual-route-level-step-up-in-the-sample-application)
 - [Prometheus and Grafana monitoring](#prometheus-and-grafana-monitoring)
 - [Cross-platform scenario simulator](#cross-platform-scenario-simulator)
 - [What is implemented](#what-is-implemented)
@@ -58,6 +59,7 @@ Repository-declared versions and the local tool versions installed for this setu
 | Grafana image | 12.2.0 |
 | Java container base | Eclipse Temurin 25 JDK/JRE |
 | Application / Helm chart | `2.1.3` / `2.1.3` |
+| IAM Risk SDK release | `0.2.0` |
 | GitHub Actions checkout | 7.0.1 |
 | GitHub Actions setup-java | 6.3.0 |
 | Gradle GitHub Actions | 6.5.0 |
@@ -85,7 +87,7 @@ In short, v2 automates selected application-level security controls, **not IAM a
 
 ## Continuous integration
 
-The `.github/workflows/ci.yml` workflow runs the Gradle test suite on pushes to `main`, pull requests, and manual dispatch. It uses the latest stable GitHub Actions releases checked on 2026-12-22, Temurin Java 25, and an Ubuntu GitHub-hosted runner. After the unit and Testcontainers tests, CI starts the live Compose stack, verifies the Keycloak TOTP step-up flow from `basic` to `gold`, sends the five synthetic risk scenarios through Redis, verifies the protected sample API is denied by the deterministic risk gate, and checks threat findings and accepted event types through Grafana's provisioned dashboard datasource. The simulator runs twice so Prometheus has counter samples for the dashboard's rate/increase panels. CI uses disposable test-only credentials and requires no GitHub secrets; it tears down its Compose containers and volumes after the job.
+The `.github/workflows/ci.yml` workflow tests the parent application and IAM Risk SDK modules on pushes to `main`, pull requests, and manual dispatch. It uses Temurin Java 25 and an Ubuntu GitHub-hosted runner. CI then starts the live Compose stack, verifies Keycloak TOTP step-up from `basic` to `gold` for the risk-triggered route, the manually selected route, and the method-annotated operation, sends the five synthetic risk scenarios through Redis, verifies the protected sample API is denied by the deterministic risk gate, and checks threat findings and accepted event types through Grafana's provisioned dashboard datasource. CI uses disposable test-only credentials and requires no GitHub secrets; it tears down its Compose containers and volumes after the job.
 
 ## Build and test
 
@@ -93,6 +95,7 @@ Run the complete test suite from the repository root in PowerShell:
 
 ```powershell
 .\gradlew.bat test
+.\gradlew.bat -p .\iam-risk-sdk test
 ```
 
 Start the Spring Boot application with:
@@ -195,7 +198,54 @@ The recommended live workflow runs the app and its dependencies together in Comp
 
 The imported Keycloak realm configures the `iam-browser-step-up` flow with `basic` mapped to LoA 1 (password) and `gold` mapped to LoA 2 (password plus TOTP). A request with a `SESSION_HIJACKING` risk signal or another high-risk assessment is denied until the access token has `acr=gold` and a recent `auth_time`. The live API returns an RFC 9470-style `401` challenge, for example `Bearer error="insufficient_user_authentication", acr_values="gold", max_age="300"`; it does not redirect an API caller itself. The client must start an OIDC Authorization Code + PKCE request with `acr_values=gold` and `max_age=300`, let Keycloak prompt for the configured TOTP, exchange the new code, and retry with the newly issued access token. Raw `amr` hints alone are not sufficient for authorization.
 
-To exercise the full flow against the live stack, ensure Python 3.8+ is available and that TCP port `8765` is free for the loopback OIDC callback. The first run enrolls the development `stepup-user` in TOTP; it then submits an impossible-travel event, verifies that the basic token receives a step-up challenge, completes the `gold` authentication, and confirms that the protected request succeeds:
+### Manual route-level step-up in the sample application
+
+The live profile also demonstrates a manually selected high-assurance route, independent of risk scoring: `GET /api/protected/manual-step-up/check`. The SDK `StepUpAuthorizationManager` applies the app's `StepUpAuthenticationEvaluator` (backed by `StepUpAuthenticationPolicy`) to that matcher; a token without fresh `acr=gold` receives the same challenge, and a fresh gold token is accepted. This lets the application require stronger authentication around selected operations even when no risk signal is present.
+
+The sample wiring is in `src/main/java/io/github/manonworldrepository/oauth/iam/risk/configuration/LiveIamConfiguration.java`; the explicit matcher appears before the general `/api/**` risk matcher:
+
+```java
+.requestMatchers("/api/protected/manual-step-up/**").access(stepUpAuthorizationManager)
+.requestMatchers("/api/**").access(riskAuthorizationManager)
+```
+
+The SDK `StepUpAuthorizationManager` uses the same freshness-aware evaluator as risk-triggered step-up. If the authenticated token is insufficient, it marks the request and denies access; the application's `StepUpAccessDeniedHandler` responds with the configured ACR/max-age challenge and records the challenge metric. The harmless controller example in `src/main/java/io/github/manonworldrepository/oauth/iam/risk/controller/LiveProtectedResourceController.java` is:
+
+```java
+@GetMapping("/manual-step-up/check")
+public ProtectedResourceResponse manuallyStepUpCheck() {
+    return new ProtectedResourceResponse(
+            "granted", "This resource always requires a recent high-assurance authentication.");
+}
+```
+
+The implementation and route behavior are covered by `src/test/java/io/github/manonworldrepository/oauth/iam/risk/LiveProfileContextTest.java`. The reusable SDK equivalent uses `StepUpAuthorizationManager` and a pluggable `StepUpAuthenticationEvaluator`; its complete Spring configuration is in [`iam-risk-sdk/USAGE.md`](iam-risk-sdk/USAGE.md#manual-step-up).
+
+### Method-level step-up in the sample application
+
+The app now consumes the published `iam-risk-spring-boot-starter:0.2.0` and demonstrates `@RequireStepUp` on a Spring-managed service operation at `GET /api/protected/method-step-up/check`:
+
+```java
+import io.github.manonworldrepository.iamrisk.spring.RequireStepUp;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+
+@Service
+@Profile("live")
+public class SensitiveOperationService {
+
+    @RequireStepUp
+    public String performSensitiveOperation() {
+        return "Method-level step-up accepted.";
+    }
+}
+```
+
+The starter's auto-configured aspect checks the app's `StepUpAuthenticationEvaluator` before the method body runs. The app overrides the starter's authority-only default with its freshness-aware `StepUpAuthenticationPolicy` (`acr=gold` and recent `auth_time`), and its access-denied handler maps the SDK's step-up marker to the same challenge and metric used by route-level checks. The method is reached only through its Spring bean proxy; the example does not bypass the deterministic policy or call an identity provider itself. See [SDK method-level usage](iam-risk-sdk/USAGE.md#method-level-step-up) for the annotation contract and proxy limitations.
+
+The local Keycloak verifier exercises the risk-triggered route, the manually selected route, and the method-annotated operation. Run `py -3 .\scripts\verify-keycloak-step-up.py` after starting the live stack; it enrolls the development user if needed, checks that a basic token receives a challenge on all three, completes TOTP step-up, and verifies that a fresh gold token is accepted by all three. The route and method APIs are included in published SDK `0.2.0`; see [Manual step-up](iam-risk-sdk/USAGE.md#manual-step-up).
+
+To exercise the full flow against the live stack, ensure Python 3.8+ is available and that TCP port `8765` is free for the loopback OIDC callback. The first run enrolls the development `stepup-user` in TOTP; it then submits an impossible-travel event, verifies that the basic token receives challenges on all three resources, completes the `gold` authentication, and confirms that all three requests succeed:
 
 ```powershell
 py -3 .\scripts\verify-keycloak-step-up.py
@@ -261,7 +311,7 @@ These submissions are synthetic telemetry—not actual failed password attempts,
 - Scoring failures deny protected `/api/**` and admin requests; the low-risk fallback applies only to routes outside those protected paths.
 - Risk scores must be finite values from `0` to `1`; assessments also carry threat categories, a reason code, model version, and feature-schema version.
 
-`GET /api/protected/check` is a harmless live-profile resource for exercising the real Keycloak → Redis signals → authorization-gate flow. Requests needing stronger authentication receive `401` with a `WWW-Authenticate` challenge for the configured ACR and maximum age; hard policy denials remain `403`. `GET /api/risk/advisory` returns a deterministic remediation plan and an optional provider advisory; if the provider is unavailable, the plan is still returned. The AI provider does not decide whether a request is authorized, and no model output can relax a gate.
+`GET /api/protected/check` is a harmless live-profile resource for exercising the real Keycloak → Redis signals → authorization-gate flow. Requests needing stronger authentication receive `401` with a `WWW-Authenticate` challenge for the configured ACR and maximum age; hard policy denials remain `403`. `GET /api/protected/manual-step-up/check` demonstrates an explicit route-level requirement, and `GET /api/protected/method-step-up/check` demonstrates method-level `@RequireStepUp`, both regardless of risk assessment. `GET /api/risk/advisory` returns a deterministic remediation plan and an optional provider advisory; if the provider is unavailable, the plan is still returned. The AI provider does not decide whether a request is authorized, and no model output can relax a gate.
 
 ### IAM risk decision agent
 
@@ -285,12 +335,13 @@ For future LLM-assisted policy review, keep structured output constrained to val
 | Policy review | Secret-pattern rejection, tenant boundary, lint results, required draft fields, and owner approval. |
 | Redis velocity | External Lua resource execution, deduplication, distinct-member counts, sliding-window pruning, tenant/metric isolation, and invalid input handling. |
 | Live profile | Redis feature mapping, Keycloak role and ACR/auth-time validation, interactive step-up challenge handling, OpenAI-compatible structured-response allowlisting and outage independence, and risk-gated sample API. |
+| Manual step-up | Explicit route and `@RequireStepUp` method challenge basic/stale authentication and allow only a fresh high-assurance token; the local Keycloak verifier exercises both. |
 | Metrics and monitoring | Low-cardinality IAM counters, step-up challenge visibility, Prometheus actuator endpoint exposure, and dashboard verification. |
 | Keycloak | Valid signature/issuer, realm roles, tampered signatures, and unexpected issuer rejection. |
 
 ## Redis velocity tracking
 
-`RedisVelocityStore` records timestamped events in a Redis sorted set and uses a separate deduplication key to avoid counting a retried `eventId` more than once. The Lua script performs pruning, deduplication, insertion, and count retrieval atomically. `countWindow` uses `src/main/resources/redis/count_window.lua` to prune expired members and read current velocity atomically. Both scripts are loaded through `RedisScriptConfig`.
+The app uses `RedisVelocityStore` from `io.github.manonworldrepository:iam-risk-redis:0.2.0`; the package ships the deduplication/sliding-window and count-window Lua scripts. App-specific `SdkRedisConfiguration` loads those classpath resources and supplies the environment-configured HMAC key. The store records events in a Redis sorted set, atomically deduplicates retries, prunes expired members, and returns the current window count.
 
 The store:
 
@@ -301,13 +352,13 @@ The store:
 
 The integration test uses Redis `7.4.2-alpine`. Its test window and TTL are controlled by test inputs; in a deployment, choose a deduplication TTL that covers the expected retry period and a velocity-key TTL that covers the feature window. Keep Redis access private, avoid raw PII in dimensions, monitor memory/cardinality, and decide explicitly how authorization behaves if Redis is unavailable.
 
-The store bean is conditional on the `iam.velocity.hmac-secret` property. For local development, provide a unique secret of at least 32 bytes through the environment rather than committing it to source control. For example, in PowerShell:
+The sample's store bean requires `iam.risk.redis.hmac-secret`. For local development, provide a unique secret of at least 32 bytes through the environment rather than committing it to source control. For example, in PowerShell:
 
 ```powershell
 $env:IAM_VELOCITY_HMAC_SECRET = '<provide-a-random-secret-of-at-least-32-bytes>'
 ```
 
-Spring Boot maps that environment variable to `iam.velocity.hmac-secret`. Use a secrets manager or equivalent protected configuration in deployed environments, and plan secret rotation because changing the HMAC key changes the identifiers used for Redis keys.
+`application-live.yaml` maps that environment variable to `iam.risk.redis.hmac-secret`. Use a secrets manager or equivalent protected configuration in deployed environments, and plan secret rotation because changing the HMAC key changes the identifiers used for Redis keys.
 
 ## Container deployment
 
@@ -319,7 +370,7 @@ The Helm chart is in `helm/iam-ai`. It deploys the app, Keycloak, and Redis as i
 
 ## Configuration
 
-`src/main/resources/application.yaml` sets the application name; `application-live.yaml` configures the Keycloak issuer/JWK endpoint, Redis connection, HMAC secret, generic AI endpoint/model/credentials/timeouts, MFA ACR/freshness policy, and Prometheus actuator exposure. Activate the live configuration with `SPRING_PROFILES_ACTIVE=live`; `IAM_VELOCITY_HMAC_SECRET` must be at least 32 bytes. The deterministic risk threshold defaults to `0.75`; step-up defaults to ACR `gold` with a five-minute `auth_time` freshness limit (`IAM_STEP_UP_ACR`, `IAM_STEP_UP_MAX_AGE`). Do not commit credentials or production secrets.
+`src/main/resources/application.yaml` sets the application name; `application-live.yaml` configures the Keycloak issuer/JWK endpoint, Redis connection, HMAC secret, generic AI endpoint/model/credentials and bounded response timeout, MFA ACR/freshness policy, and Prometheus actuator exposure. Activate the live configuration with `SPRING_PROFILES_ACTIVE=live`; `IAM_VELOCITY_HMAC_SECRET` must be at least 32 bytes. The deterministic risk threshold defaults to `0.75`; step-up defaults to ACR `gold` with a five-minute `auth_time` freshness limit (`IAM_STEP_UP_ACR`, `IAM_STEP_UP_MAX_AGE`). Do not commit credentials or production secrets.
 
 Example configuration shape (supply real values outside version control):
 
@@ -327,17 +378,16 @@ Example configuration shape (supply real values outside version control):
 iam:
   risk:
     step-up-threshold: 0.75
+    redis:
+      hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
   security:
     step-up-acr: ${IAM_STEP_UP_ACR:gold}
     step-up-max-age: ${IAM_STEP_UP_MAX_AGE:5m}
-  velocity:
-    hmac-secret: ${IAM_VELOCITY_HMAC_SECRET}
   ai:
     base-url: ${IAM_AI_BASE_URL:http://localhost:11434}
     chat-completions-path: ${IAM_AI_CHAT_COMPLETIONS_PATH:/v1/chat/completions}
     model: ${IAM_AI_MODEL:qwen2.5:0.5b}
     api-key: ${IAM_AI_API_KEY:}
-    connect-timeout: ${IAM_AI_CONNECT_TIMEOUT:2s}
     read-timeout: ${IAM_AI_READ_TIMEOUT:8s}
 
 spring:
@@ -360,14 +410,13 @@ src/main/java/io/github/manonworldrepository/oauth/
   OauthApplication.java
   iam/
     governance/                  Policy review gate and interfaces
-    redis/                       Redis script configuration and velocity store
+    redis/                       SDK Redis adapter wiring for the live profile
     risk/                        Demo/live risk APIs, Redis signals, configurable AI advisory, metrics, decision agent
     security/                    Tenant claims, Keycloak authority mapping, and ACR freshness policy
 src/main/resources/
   application.yaml
   application-live.yaml          Keycloak, Redis, configurable AI, and Prometheus actuator configuration
   keycloak/iam-live-realm.json   Local-only imported test realm
-  redis/                         Atomic velocity Lua scripts
 src/test/java/io/github/manonworldrepository/oauth/
   iam/governance/                Policy-review tests
   iam/redis/                     Redis integration and input-validation tests
@@ -380,7 +429,7 @@ iam-risk-sdk/                    Standalone reusable Java core, Spring Boot, Red
 
 ## Reusable Java package
 
-The [`iam-risk-sdk`](iam-risk-sdk/README.md) subproject extracts the deterministic risk core and optional Spring Security, Redis velocity, and AI advisory integrations into four Java libraries. Release tags publish signed artifacts to Maven Central (usable from both Maven and Gradle) and GitHub Packages. For consumer walkthroughs, see the [plain Java usage example](iam-risk-sdk/USAGE.md#plain-java-consumer) and the [Spring Boot/Spring Security usage example](iam-risk-sdk/USAGE.md#spring-boot-and-spring-security-consumer); the guide covers public coordinates, local publication, release prerequisites, and security boundaries.
+The [`iam-risk-sdk`](iam-risk-sdk/README.md) subproject provides four Java libraries, all published as `0.2.0` under `io.github.manonworldrepository` and publicly resolvable from Maven Central. The parent app consumes the core, Spring Boot starter, Redis, and AI artifacts. SDK `0.2.0` includes route- and method-level manual step-up; the live app demonstrates both while retaining its stricter ACR/freshness policy. For consumer walkthroughs, see the [plain Java usage example](iam-risk-sdk/USAGE.md#plain-java-consumer), the [Spring Boot/Spring Security usage example](iam-risk-sdk/USAGE.md#spring-boot-and-spring-security-consumer), and the [manual step-up examples](iam-risk-sdk/USAGE.md#manual-step-up). The guide covers coordinates, local publication, release prerequisites, and security boundaries.
 
 ## Scope and production considerations
 

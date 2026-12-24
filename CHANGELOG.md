@@ -2,6 +2,17 @@
 
 Notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+- Added a live sample operation guarded by SDK `@RequireStepUp`, using the application's freshness-aware `acr=gold` and `auth_time` evaluator.
+- Added SDK `0.2.0` route- and method-level step-up to the Spring Boot application and extended the Keycloak verifier to cover both manual flows.
+- Expanded SDK usage documentation and linked it from the parent README.
+- Migrated the sample's deterministic risk evaluation, Redis velocity store, and OpenAI-compatible advisory client to the published SDK `0.2.0` artifacts.
+
+### Changed
+- Updated all four application SDK dependencies to the publicly released `0.2.0` artifacts.
+
 ## [IAM Risk SDK 0.1.1] - 2026-12-24
 
 ### Added

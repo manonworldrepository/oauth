@@ -50,8 +50,6 @@ spec:
               value: {{ .Values.app.ai.chatCompletionsPath | quote }}
             - name: IAM_AI_MODEL
               value: {{ .Values.app.ai.model | quote }}
-            - name: IAM_AI_CONNECT_TIMEOUT
-              value: {{ .Values.app.ai.connectTimeout | quote }}
             - name: IAM_AI_READ_TIMEOUT
               value: {{ .Values.app.ai.readTimeout | quote }}
             {{- if .Values.app.ai.apiKeySecretName }}

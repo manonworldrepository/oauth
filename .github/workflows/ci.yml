@@ -27,7 +27,6 @@ jobs:
       IAM_OIDC_ISSUER_URI: http://keycloak:8080/realms/iam-live
       GRAFANA_ADMIN_USERNAME: admin
       GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password
-      IAM_AI_CONNECT_TIMEOUT: 5s
       IAM_AI_READ_TIMEOUT: 60s
     steps:
       - name: Check out source
@@ -47,6 +46,9 @@ jobs:
 
       - name: Run tests
         run: bash ./gradlew --no-daemon test
+
+      - name: Test IAM Risk SDK modules
+        run: bash ./gradlew --no-daemon -p iam-risk-sdk test
 
       - name: Start live IAM observability stack
         run: docker compose --profile live --profile ollama up --build --detach

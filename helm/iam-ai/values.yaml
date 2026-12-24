@@ -25,7 +25,6 @@ app:
     model: qwen2.5:0.5b
     apiKeySecretName: ""
     apiKeySecretKey: api-key
-    connectTimeout: 2s
     readTimeout: 8s
   velocity:
     secretName: ""
