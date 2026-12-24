@@ -51,6 +51,8 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_CENTRAL_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_CENTRAL_SIGNING_KEY_PASSWORD }}
 
       - name: Upload signed SDK modules to Maven Central staging
         run: bash ./gradlew --no-daemon -p iam-risk-sdk -PsdkVersion="$SDK_VERSION" publishToMavenCentral
