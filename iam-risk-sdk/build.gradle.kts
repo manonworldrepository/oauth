@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "io.github.manonworldrepository"
-version = providers.gradleProperty("sdkVersion").orElse("0.1.0-SNAPSHOT").get()
+version = providers.gradleProperty("sdkVersion").orElse("0.2.0-SNAPSHOT").get()
 
 subprojects {
     apply(plugin = "java-library")

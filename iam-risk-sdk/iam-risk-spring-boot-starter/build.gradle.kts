@@ -39,6 +39,8 @@ dependencies {
     api("org.springframework.boot:spring-boot-autoconfigure")
     api("org.springframework.security:spring-security-core")
     api("org.springframework.security:spring-security-web")
+    implementation("org.springframework:spring-aop")
+    implementation("org.aspectj:aspectjweaver")
     compileOnly("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.springframework:spring-test")
     testImplementation("jakarta.servlet:jakarta.servlet-api")

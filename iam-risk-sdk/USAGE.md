@@ -1,14 +1,14 @@
 # IAM Risk SDK Usage Examples
 
-This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The project is configured to publish to Maven Central, which serves both Maven and Gradle consumers, but no Central release has been published yet. The dependency examples assume the planned first release version `0.1.1` and require Java 25.
+This guide shows how to consume the reusable SDK from a plain Java application or a Spring Boot/Spring Security application. The `0.1.1` release is reported as published in Central Portal and is the current stable coordinate; the manual route- and method-level step-up APIs are in the current source and are not included in `0.1.1`. Examples for those APIs use `0.2.0-SNAPSHOT` from Maven Local until a later release is published. The SDK requires Java 25.
 
-For local development, run the following from the repository root to build and publish `0.1.0-SNAPSHOT` artifacts to your local Maven repository:
+For local development, run the following from the repository root to build and publish current source as `0.2.0-SNAPSHOT` artifacts to your local Maven repository:
 
 ```powershell
 .\gradlew.bat -p .\iam-risk-sdk publishToMavenLocal
 ```
 
-Once released to Maven Central, the artifacts will use groupId `io.github.manonworldrepository` and need no extra repository credentials. GitHub Packages is also configured as a secondary destination for the project; if using that repository instead of Maven Central, its Maven downloads require a GitHub token with `read:packages`.
+The Central Portal deployment for `0.1.1` is published under groupId `io.github.manonworldrepository`. All four release POM URLs returned HTTP 200 from Maven Central on 2026-12-24. GitHub Packages is also configured as a secondary destination; its Maven downloads require a GitHub token with `read:packages`.
 
 ## Plain Java consumer
 
@@ -163,7 +163,117 @@ public class RiskSecurityConfiguration {
 
 `RiskFeatureStore` is an application interface shown here to make the integration boundary explicit; implement it using your trusted event or feature store and make that implementation a Spring bean. The auto-configuration supplies `IamRiskDecisionAgent` and `RiskAwareAuthorizationManager` after it finds both extension beans. The manager only governs routes where you attach it; it does not silently protect every route.
 
-When a decision reaches the configured threshold, the manager allows the request only if the authenticated principal already has the configured MFA authority (`AMR_MFA` by default). Your JWT authentication converter or authentication provider must map verified MFA evidence to that authority. The starter returns an authorization denial when step-up is missing; it does not redirect to Keycloak or initiate an interactive step-up challenge. Context resolution and signal-provider runtime errors also deny the request.
+When a decision reaches the configured threshold, the manager allows the request only if the authenticated principal already has the configured MFA authority (`AMR_MFA` by default). Your JWT authentication converter or authentication provider must map verified MFA evidence to that authority. Context resolution and signal-provider runtime errors also deny the request.
+
+## Manual step-up
+
+The manual route-level and method-level APIs are in the current source and require `0.2.0-SNAPSHOT`; they are not part of the published `0.1.1` artifacts yet. Publish the current SDK source to Maven Local using the command above, and use that snapshot in the consumer while developing:
+
+```kotlin
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.github.manonworldrepository:iam-risk-spring-boot-starter:0.2.0-SNAPSHOT")
+}
+```
+
+Configure the challenge values to match the high-assurance flow supported by your identity provider. These values populate the `WWW-Authenticate` response when an explicitly protected route needs step-up:
+
+```yaml
+iam:
+  risk:
+    mfa-authority: AMR_MFA
+    step-up-acr: gold
+    step-up-max-age: 5m
+```
+
+The starter auto-configures `StepUpAuthorizationManager`, `StepUpAccessDeniedHandler`, and a default `StepUpAuthenticationEvaluator` that checks for the configured MFA authority. For a JWT/OIDC application, replace the default evaluator with one that verifies the issuer's high-assurance claim and freshness. The complete configuration below reads the required ACR and maximum age from `iam.risk.step-up-acr` and `iam.risk.step-up-max-age`; it also allows 30 seconds of clock skew:
+
+```java
+import io.github.manonworldrepository.iamrisk.spring.IamRiskProperties;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAccessDeniedHandler;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAuthenticationEvaluator;
+import io.github.manonworldrepository.iamrisk.spring.StepUpAuthorizationManager;
+import java.time.Instant;
+import java.util.Date;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class StepUpSecurityConfiguration {
+
+    @Bean
+    StepUpAuthenticationEvaluator stepUpAuthenticationEvaluator(IamRiskProperties properties) {
+        return (authentication, request) -> {
+            if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
+                return false;
+            }
+
+            Jwt jwt = jwtAuthentication.getToken();
+            Object claim = jwt.getClaims().get("auth_time");
+            Instant authTime = claim instanceof Instant instant ? instant
+                    : claim instanceof Number seconds ? Instant.ofEpochSecond(seconds.longValue())
+                    : claim instanceof Date date ? date.toInstant()
+                    : null;
+            if (!properties.getStepUpAcr().equals(jwt.getClaimAsString("acr")) || authTime == null) {
+                return false;
+            }
+
+            Instant now = Instant.now();
+            return !authTime.isBefore(now.minus(properties.getStepUpMaxAge()))
+                    && !authTime.isAfter(now.plusSeconds(30));
+        };
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            StepUpAuthorizationManager stepUpAuthorizationManager,
+            StepUpAccessDeniedHandler stepUpAccessDeniedHandler) throws Exception {
+        return http
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/api/payments/confirm/**").access(stepUpAuthorizationManager)
+                        .anyRequest().authenticated())
+                .exceptionHandling(exceptions -> exceptions
+                        .accessDeniedHandler(stepUpAccessDeniedHandler))
+                .oauth2ResourceServer(resourceServer -> resourceServer
+                        .jwt(Customizer.withDefaults()))
+                .build();
+    }
+}
+```
+
+The route matcher is the manual trigger: it applies regardless of risk score. An authenticated request that fails the evaluator is denied and marked for step-up; the handler returns `401` with a challenge such as `Bearer error="insufficient_user_authentication", acr_values="gold", max_age="300"` and `Cache-Control: no-store`. The client must start an OIDC authorization flow requesting that ACR and maximum age, then retry with the newly issued token. Unauthenticated requests are not mislabeled as step-up challenges. If the evaluator fails unexpectedly, access is denied without claiming that authentication can fix the failure.
+
+## Method-level step-up
+
+Use `@RequireStepUp` on a public method of a Spring-managed bean when only one operation needs stronger authentication, rather than applying a step-up manager to every route handled by a controller. The auto-configured aspect evaluates the current `Authentication` with the same `StepUpAuthenticationEvaluator` used by `StepUpAuthorizationManager`:
+
+```java
+import io.github.manonworldrepository.iamrisk.spring.RequireStepUp;
+import org.springframework.stereotype.Service;
+
+@Service
+public class PaymentService {
+
+    @RequireStepUp
+    public PaymentReceipt confirmTransfer(Transfer transfer) {
+        return paymentGateway.submit(transfer);
+    }
+}
+```
+
+Make sure the `SecurityFilterChain` configures `StepUpAccessDeniedHandler` as shown above. If an authenticated request does not meet the evaluator, the aspect marks the current request and denies the method call before the method body runs; the handler returns the configured `401` ACR/max-age challenge. Unauthenticated calls use the normal authentication entry point. Evaluator errors, or calls without an HTTP request context, fail closed without issuing a step-up challenge. As with other Spring proxy-based features, invoke the method through its Spring bean proxy; private, final, or self-invoked methods are not intercepted. The annotation protects the annotated method, not unrelated routes or other direct calls to the underlying operation.
+
+The starter does not configure Keycloak or another identity provider. Configure its authentication flow and client to honor the requested ACR/max-age, validate claims from a trusted issuer, and ensure the client safely retries after step-up. For the concrete Spring Boot sample route and local Keycloak exercise, see the [parent project README](../README.md#manual-route-level-step-up-in-the-sample-application).
 
 ## Optional adapters and security boundaries
 
